@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
+import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
 import com.hj0128.moneybook.util.formatWon
 
 /**
@@ -90,6 +91,20 @@ fun UsageGauge(
     val barColor = if (over) ledgerColors.expense else color
     val remainingText = remainingWord(remaining)
 
+    if (over) {
+        Column(
+            modifier = modifier.semantics(mergeDescendants = true) {
+                contentDescription = "$accessibilityName $periodLabel " +
+                    "${used.formatWon()} 사용, $limitWord ${limit.formatWon()}, $remainingText"
+            },
+        ) {
+            if (name != null) {
+                Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+            OverLimitSummary(used = used, limit = limit, overColor = barColor, word = periodLabel.ifEmpty { limitWord })
+        }
+        return
+    }
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = "$accessibilityName $periodLabel " +
@@ -140,91 +155,40 @@ fun UsageGauge(
             )
         }
         Spacer(Modifier.height(Spacing.xs))
-        if (over) {
-            OverLimitBar(used = used, limit = limit, overColor = barColor, word = limitWord)
-        } else {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 3.dp)
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(trackColor),
-            ) {
-                val fraction = if (limit > 0L) (used.toDouble() / limit).toFloat().coerceIn(0f, 1f) else 0f
-                if (fraction > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedFraction(fraction))
-                            .height(8.dp)
-                            .clip(MaterialTheme.shapes.extraSmall)
-                            .background(barColor),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * 넘긴 막대. 막대 전체가 쓴 돈이고, 그 안에서 예산(한도)이 어디까지였는지 보여준다.
- *
- * 넘겨도 막대를 꽉 찬 빨강 하나로 그리면 10% 넘긴 것과 세 배 쓴 것이 똑같이 보인다.
- * 그래서 한 색(지출 빨강) 안에서 예산까지는 옅게, 넘긴 만큼은 진하게 칠하고 둘 사이를 얇은 틈으로 가른다.
- * 색을 둘(카테고리 색 + 빨강)로 나누면 서로 부딪혀 눈이 아프고, 굵은 눈금은 손잡이처럼 보여 끌어야 할 것 같다.
- * 틈 바로 아래 "예산 37%"를 적어 쓴 돈 중 예산이 어디까지였는지 숫자로도 읽게 한다.
- */
-@Composable
-private fun OverLimitBar(used: Long, limit: Long, overColor: Color, word: String) {
-    // 예산 0원이면 쓴 돈 전부가 넘긴 돈이다.
-    val target = if (used > 0L) (limit.toDouble() / used).toFloat() else 0f
-    val limitFraction = animatedFraction(target)
-    val percent = (target * 100).toInt()
-    Column {
-        Row(
+        Box(
             modifier = Modifier
                 .padding(vertical = 3.dp)
                 .fillMaxWidth()
-                .height(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                .height(8.dp)
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(trackColor),
         ) {
-            if (limitFraction > 0.01f) {
+            val fraction = if (limit > 0L) (used.toDouble() / limit).toFloat().coerceIn(0f, 1f) else 0f
+            if (fraction > 0f) {
                 Box(
                     modifier = Modifier
-                        .weight(limitFraction)
-                        .fillMaxHeight()
+                        .fillMaxWidth(animatedFraction(fraction))
+                        .height(8.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
-                        .background(overColor.copy(alpha = 0.3f)),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f - limitFraction.coerceAtMost(0.99f))
-                    .fillMaxHeight()
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(overColor),
-            )
-        }
-        if (target > 0f) {
-            AtFraction(fraction = limitFraction) {
-                Text(
-                    text = "$word $percent%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        .background(barColor),
                 )
             }
         }
     }
 }
 
-/** [content] 의 가운데를 폭의 [fraction] 자리에 둔다. 양 끝을 넘으면 안쪽으로 밀어 잘리지 않게 한다. */
+/** 넘겼을 때. 막대 없이 사용과 예산(한도) 두 칸. 넘긴 쪽(사용)은 빨강. */
 @Composable
-private fun AtFraction(fraction: Float, content: @Composable () -> Unit) {
-    Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
-        val child = measurables.single().measure(constraints.copy(minWidth = 0))
-        val width = constraints.maxWidth
-        val x = (width * fraction - child.width / 2f).toInt().coerceIn(0, (width - child.width).coerceAtLeast(0))
-        layout(width, child.height) { child.placeRelative(x, 0) }
+private fun OverLimitSummary(used: Long, limit: Long, overColor: Color, word: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("사용", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(used.formatWon(), style = MaterialTheme.typography.moneyTitle, color = overColor)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(word, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(limit.formatWon(), style = MaterialTheme.typography.moneyTitle)
+        }
     }
 }
 
