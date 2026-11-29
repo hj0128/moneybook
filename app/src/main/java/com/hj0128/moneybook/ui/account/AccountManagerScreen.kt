@@ -210,6 +210,7 @@ fun AccountManagerScreen(
                     account = parent.account,
                     modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                 )
+                CardGauges(parent.account)
                 EmptyChildren(parentName = parent.account.name)
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
@@ -218,6 +219,7 @@ fun AccountManagerScreen(
                             account = parent.account,
                             modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                         )
+                        CardGauges(parent.account)
                     }
                     items(parent.children, key = { it.id }) { child ->
                         ChildRow(
@@ -382,7 +384,21 @@ private fun LimitBar(account: AccountBalance) {
         PerformanceGauge(
             account = account,
             modifier = Modifier.padding(start = 40.dp, end = Spacing.l, bottom = Spacing.m),
+            showProgress = false,
         )
+    }
+}
+
+/**
+ * 카드에 들어갔을 때 혜택 상자 아래의 한도·실적 막대. 목록에서 뺀 "1단계 달성 · 129,400원 남음"까지 여기서 보여준다.
+ */
+@Composable
+private fun CardGauges(account: AccountBalance) {
+    if (account.hasLimit) {
+        LimitGauge(account = account, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+    }
+    if (account.hasPerformance) {
+        PerformanceGauge(account = account, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
     }
 }
 

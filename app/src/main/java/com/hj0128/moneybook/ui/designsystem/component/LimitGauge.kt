@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -13,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.Redeem
+import androidx.compose.material.icons.twotone.Redeem
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedCard
@@ -137,27 +138,87 @@ fun UsageGauge(
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Box(
+        Spacer(Modifier.height(Spacing.xs))
+        if (over) {
+            OverLimitBar(used = used, limit = limit, color = color, overColor = barColor, trackColor = trackColor)
+        } else {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 3.dp)
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(trackColor),
+            ) {
+                val fraction = if (limit > 0L) (used.toDouble() / limit).toFloat().coerceIn(0f, 1f) else 0f
+                if (fraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedFraction(fraction))
+                            .height(8.dp)
+                            .clip(MaterialTheme.shapes.extraSmall)
+                            .background(barColor),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 넘긴 막대. 막대 전체가 쓴 돈이고, 그 안에서 예산(한도)이 어디까지였는지 눈금으로 보여준다.
+ *
+ * 넘겨도 막대를 꽉 찬 빨강 하나로 그리면 10% 넘긴 것과 세 배 쓴 것이 똑같이 보인다.
+ * 예산까지는 원래 색, 넘긴 만큼은 빨강으로 이어 그리고 경계에 눈금을 세워
+ * "쓴 돈 중 예산이 이만큼"을 한눈에 비교하게 한다. 눈금은 막대보다 위아래로 조금 길게 둔다.
+ */
+@Composable
+private fun OverLimitBar(used: Long, limit: Long, color: Color, overColor: Color, trackColor: Color) {
+    // 예산 0원이면 쓴 돈 전부가 넘긴 돈이다.
+    val limitFraction = animatedFraction(if (used > 0L) (limit.toDouble() / used).toFloat() else 0f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(MaterialTheme.shapes.extraSmall)
                 .background(trackColor),
         ) {
-            // 예산 0원에 쓴 돈이 있으면 다 넘긴 것이다. 나눌 수 없다고 빈 막대로 두면 안 넘긴 것처럼 보인다.
-            val fraction = when {
-                limit > 0L -> (used.toDouble() / limit).toFloat().coerceIn(0f, 1f)
-                used > 0L -> 1f
-                else -> 0f
-            }
-            if (fraction > 0f) {
+            if (limitFraction > 0f) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(animatedFraction(fraction))
-                        .height(8.dp)
+                        .weight(limitFraction)
+                        .fillMaxHeight()
+                        .background(color),
+                )
+            }
+            if (limitFraction < 1f) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f - limitFraction)
+                        .fillMaxHeight()
+                        .background(overColor),
+                )
+            }
+        }
+        if (limitFraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(limitFraction)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
                         .clip(MaterialTheme.shapes.extraSmall)
-                        .background(barColor),
+                        .background(MaterialTheme.colorScheme.onSurface),
                 )
             }
         }
@@ -177,6 +238,8 @@ fun UsageGauge(
 fun PerformanceGauge(
     account: AccountBalance,
     modifier: Modifier = Modifier,
+    // 목록에서는 "1단계 달성 · 129,400원 남음"을 빼고 막대만 둔다. 카드에 들어가면 함께 보여준다.
+    showProgress: Boolean = true,
 ) {
     if (!account.hasPerformance) return
     val tiers = account.performanceTiers
@@ -197,8 +260,7 @@ fun PerformanceGauge(
                 "${used.formatWon()}, 목표 ${target.formatWon()}, $rightText"
         },
     ) {
-        // 한 줄에 다 들어가지 않으면 오른쪽 말을 아랫줄로 내린다. 목표 금액을 "700,00…"처럼 자르면 안 된다.
-        WrapTrailing(gap = 8.dp) {
+        val heading: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = "$periodLabel 실적 ",
@@ -220,13 +282,21 @@ fun PerformanceGauge(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = rightText,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (achieved) doneColor else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
+        }
+        if (showProgress) {
+            // 한 줄에 다 들어가지 않으면 오른쪽 말을 아랫줄로 내린다. 목표 금액을 "700,00…"처럼 자르면 안 된다.
+            WrapTrailing(gap = 8.dp) {
+                heading()
+                Text(
+                    text = rightText,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (achieved) doneColor else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        } else {
+            heading()
         }
         Spacer(Modifier.height(6.dp))
         Box(
@@ -300,7 +370,7 @@ fun BenefitCard(
     ) {
         Column(modifier = Modifier.padding(Spacing.l)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Rounded.Redeem, BadgeColors.orange, size = 32.dp)
+                IconBadge(Icons.TwoTone.Redeem, BadgeColors.orange, size = 32.dp)
                 Spacer(Modifier.width(Spacing.s))
                 Text(text = "혜택", style = MaterialTheme.typography.titleSmall)
             }

@@ -9,12 +9,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.EventRepeat
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.twotone.AutoStories
+import androidx.compose.material.icons.twotone.Category
+import androidx.compose.material.icons.twotone.CloudUpload
+import androidx.compose.material.icons.twotone.EventRepeat
+import androidx.compose.material.icons.twotone.Palette
+import androidx.compose.material.icons.twotone.Savings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -120,18 +120,18 @@ private fun MoreContent(
                 .verticalScroll(rememberScrollState()),
         ) {
             SectionLabel("가계부")
-            MenuRow(Icons.Rounded.Savings, BadgeColors.pink, "예산", onOpenBudget)
-            MenuRow(Icons.Rounded.EventRepeat, BadgeColors.blue, "고정 지출", onOpenRecurring)
-            MenuRow(Icons.Rounded.Category, BadgeColors.orange, "카테고리 관리", onManageCategories)
-            MenuRow(Icons.Rounded.AutoStories, BadgeColors.teal, "가계부 관리", onManageBooks)
+            MenuRow(Icons.TwoTone.Savings, BadgeColors.pink, "예산", onOpenBudget)
+            MenuRow(Icons.TwoTone.EventRepeat, BadgeColors.blue, "고정 지출", onOpenRecurring)
+            MenuRow(Icons.TwoTone.Category, BadgeColors.orange, "카테고리 관리", onManageCategories)
+            MenuRow(Icons.TwoTone.AutoStories, BadgeColors.teal, "가계부 관리", onManageBooks)
 
             SectionLabel("데이터")
-            MenuRow(Icons.Rounded.CloudUpload, BadgeColors.indigo, "백업 / 내보내기", onOpenBackup)
+            MenuRow(Icons.TwoTone.CloudUpload, BadgeColors.indigo, "백업 / 내보내기", onOpenBackup)
 
             if (showDynamicColor) {
                 SectionLabel("화면")
                 ListItem(
-                    leadingContent = { IconBadge(Icons.Rounded.Palette, BadgeColors.purple) },
+                    leadingContent = { IconBadge(Icons.TwoTone.Palette, BadgeColors.purple) },
                     headlineContent = { Text("배경화면 색 쓰기") },
                     supportingContent = {
                         Text("끄면 앱 고유 색을 씁니다. 수입·지출 색은 바뀌지 않습니다.")
