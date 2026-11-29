@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.book.currentBookNameIfMany
 import com.hj0128.moneybook.ui.common.limitSummary
 import com.hj0128.moneybook.ui.common.performanceSummary
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
@@ -171,14 +172,19 @@ fun EntryScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    val action = when {
+                        state.isEditingRecurring -> "고정 지출 수정"
+                        state.isEditing -> "내역 수정"
+                        // 반복을 켜면 저장되는 것이 달라진다. 제목도 따라 바꿔 무엇을 만드는지 알린다.
+                        state.repeatUnit != null -> "고정 지출 추가"
+                        else -> "내역 추가"
+                    }
+                    // 가계부가 여러 권이면 어디에 적는지 붙인다. 엉뚱한 가계부에 적고 나서야 알면 늦다.
+                    val book = currentBookNameIfMany()
                     Text(
-                        when {
-                            state.isEditingRecurring -> "고정 지출 수정"
-                            state.isEditing -> "내역 수정"
-                            // 반복을 켜면 저장되는 것이 달라진다. 제목도 따라 바꿔 무엇을 만드는지 알린다.
-                            state.repeatUnit != null -> "고정 지출 추가"
-                            else -> "내역 추가"
-                        }
+                        text = if (book != null) "$action · $book" else action,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {

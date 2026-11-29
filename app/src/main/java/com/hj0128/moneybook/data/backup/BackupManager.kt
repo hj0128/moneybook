@@ -34,9 +34,11 @@ class BackupManager(
     private val context: Context,
     private val database: AppDatabase,
     private val transactionDao: TransactionDao,
+    /** 지금 보는 가계부의 파일. 백업과 복원은 이 가계부 한 권만 다룬다. */
+    private val fileName: String = AppDatabase.DB_NAME,
 ) {
 
-    private val dbFile: File get() = context.getDatabasePath(AppDatabase.DB_NAME)
+    private val dbFile: File get() = context.getDatabasePath(fileName)
 
     /** 모든 내역을 CSV 로. 돌려주는 값은 내보낸 줄 수. */
     suspend fun exportCsv(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
@@ -133,7 +135,7 @@ class BackupManager(
             val staged = stagedFile()
             check(staged.exists()) { "복원할 백업을 다시 골라 주세요." }
             database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
-            dbFile.copyTo(File(context.noBackupFilesDir, BEFORE_RESTORE_NAME), overwrite = true)
+            dbFile.copyTo(File(context.noBackupFilesDir, "before-restore-$fileName"), overwrite = true)
             database.close()
             // 이전 DB 의 WAL 이 남아 있으면 새 파일 위에 옛 내용이 덧씌워진다.
             File(dbFile.path + "-wal").delete()
@@ -181,6 +183,5 @@ class BackupManager(
         val CSV_HEADER = listOf("날짜", "구분", "금액", "대분류", "소분류", "결제수단", "입금 자산", "거래처", "메모", "나눈 결제")
         val REQUIRED_TABLES = listOf("transactions", "categories", "accounts")
         const val STAGED_NAME = "restore-staged.db"
-        const val BEFORE_RESTORE_NAME = "before-restore.db"
     }
 }

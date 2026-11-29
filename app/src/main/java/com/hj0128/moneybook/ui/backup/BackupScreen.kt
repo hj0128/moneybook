@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.book.currentBookNameIfMany
 import com.hj0128.moneybook.util.formatAmount
 import com.hj0128.moneybook.util.formatFull
 import java.time.Instant
@@ -60,6 +61,8 @@ fun BackupScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lastBackupAt by viewModel.lastBackupAt.collectAsStateWithLifecycle()
+    // 가계부가 여러 권이면 어느 가계부를 백업·복원하는지 적는다. 한 권이면 null.
+    val book = currentBookNameIfMany()
     val snackbarHostState = remember { SnackbarHostState() }
 
     // 사용자가 고른 곳(다운로드, 구글 드라이브 …)에 쓴다. 저장소 권한이 필요 없다.
@@ -113,21 +116,29 @@ fun BackupScreen(
             ) {
                 BackupSection(
                     title = "백업",
-                    description = "앱 데이터 전체를 파일 하나로 저장합니다. 이 폰 밖에 옮겨 두세요.",
+                    description = if (book != null) {
+                        "'$book' 가계부 데이터 전체를 파일 하나로 저장합니다. 이 폰 밖에 옮겨 두세요."
+                    } else {
+                        "앱 데이터 전체를 파일 하나로 저장합니다. 이 폰 밖에 옮겨 두세요."
+                    },
                     status = lastBackupAt?.let { "마지막 백업: ${it.toLocalDate().formatFull()}" }
                         ?: "아직 백업한 적이 없습니다.",
                     statusIsWarning = lastBackupAt == null,
                 ) {
                     Button(
-                        onClick = { backupLauncher.launch("가계부-백업-${LocalDate.now()}.db") },
+                        onClick = { backupLauncher.launch("${filePrefix(book)}-백업-${LocalDate.now()}.db") },
                         enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("백업 파일 만들기") }
+                    ) { Text(if (book != null) "$book 백업 파일 만들기" else "백업 파일 만들기") }
                 }
 
                 BackupSection(
                     title = "복원",
-                    description = "지금 앱의 데이터가 모두 백업 파일 내용으로 바뀝니다.",
+                    description = if (book != null) {
+                        "'$book' 가계부의 데이터가 모두 백업 파일 내용으로 바뀝니다."
+                    } else {
+                        "지금 앱의 데이터가 모두 백업 파일 내용으로 바뀝니다."
+                    },
                 ) {
                     OutlinedButton(
                         onClick = { restoreLauncher.launch(arrayOf("*/*")) },
@@ -141,7 +152,7 @@ fun BackupScreen(
                     description = "모든 내역을 CSV 파일로 저장합니다. 보기용이라 복원에는 쓸 수 없습니다.",
                 ) {
                     OutlinedButton(
-                        onClick = { csvLauncher.launch("가계부-${LocalDate.now()}.csv") },
+                        onClick = { csvLauncher.launch("${filePrefix(book)}-${LocalDate.now()}.csv") },
                         enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("CSV 파일 저장") }
@@ -207,3 +218,13 @@ private fun BackupSection(
 }
 
 private fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/**
+ * 파일 이름 앞부분. 가계부가 한 권이면 "가계부", 여러 권이면 "가계부-내 용돈"처럼 어느 가계부인지 붙인다.
+ * 이름에 이미 "가계부"가 들어 있으면 그대로 쓴다. "가계부-가계부"처럼 겹치면 어색하다.
+ */
+private fun filePrefix(book: String?): String = when {
+    book == null -> "가계부"
+    "가계부" in book -> book
+    else -> "가계부-$book"
+}

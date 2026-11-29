@@ -31,12 +31,13 @@ data class BackupUiState(
 class BackupViewModel(
     private val backupManager: BackupManager,
     private val settings: SettingsRepository,
+    private val bookId: Long,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BackupUiState())
     val state: StateFlow<BackupUiState> = _state.asStateFlow()
 
-    val lastBackupAt: StateFlow<Long?> = settings.lastBackupAt.stateIn(
+    val lastBackupAt: StateFlow<Long?> = settings.lastBackupAt(bookId).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = null,
@@ -52,7 +53,7 @@ class BackupViewModel(
     fun createBackup(uri: Uri) = runTask {
         backupManager.createBackup(uri).fold(
             onSuccess = {
-                settings.setLastBackupAt(System.currentTimeMillis())
+                settings.setLastBackupAt(bookId, System.currentTimeMillis())
                 "백업 파일을 저장했습니다."
             },
             onFailure = { "백업하지 못했습니다. ${it.message.orEmpty()}" },
@@ -106,6 +107,7 @@ class BackupViewModel(
                 BackupViewModel(
                     backupManager = container.backupManager,
                     settings = container.settingsRepository,
+                    bookId = container.currentBookId,
                 )
             }
         }

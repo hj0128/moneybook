@@ -19,6 +19,14 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TransactionDao {
 
+    /** 가계부 고르는 창에 적는 그 기간 지출. 월별 탭의 지출 합계와 같은 셈이다. */
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type = 'EXPENSE' AND date_epoch_day BETWEEN :from AND :to")
+    suspend fun expenseBetween(from: Long, to: Long): Long
+
+    /** 가계부를 지우기 전에 몇 건이 함께 사라지는지 알린다. */
+    @Query("SELECT COUNT(*) FROM transactions")
+    suspend fun count(): Int
+
     /**
      * 기간 내 거래를 최신순으로. Flow 라서 insert/delete 가 일어나면 UI가 자동으로 갱신된다.
      * 같은 날짜 안에서는 입력한 순서의 역순(created_at DESC)으로 보여준다.

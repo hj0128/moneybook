@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.hj0128.moneybook.data.book.LedgerBook
 import com.hj0128.moneybook.data.model.CategorySortOrder
 import com.hj0128.moneybook.data.model.DaySortOrder
 import kotlinx.coroutines.flow.Flow
@@ -49,14 +50,25 @@ class SettingsRepository(context: Context) {
         }
     }
 
-    /** 마지막으로 백업 파일을 만든 시각(epoch millis). 한 번도 안 했으면 null. */
-    val lastBackupAt: Flow<Long?> = dataStore.data.map { preferences -> preferences[KEY_LAST_BACKUP_AT] }
+    /**
+     * 그 가계부의 백업 파일을 마지막으로 만든 시각(epoch millis). 한 번도 안 했으면 null.
+     * 가계부마다 따로다. 집 가계부를 백업했다고 용돈 가계부까지 백업된 것처럼 보이면 안 된다.
+     */
+    fun lastBackupAt(bookId: Long): Flow<Long?> = dataStore.data.map { preferences -> preferences[lastBackupKey(bookId)] }
 
-    suspend fun setLastBackupAt(millis: Long) {
+    suspend fun setLastBackupAt(bookId: Long, millis: Long) {
         dataStore.edit { preferences ->
-            preferences[KEY_LAST_BACKUP_AT] = millis
+            preferences[lastBackupKey(bookId)] = millis
         }
     }
+
+    suspend fun clearLastBackupAt(bookId: Long) {
+        dataStore.edit { preferences -> preferences.remove(lastBackupKey(bookId)) }
+    }
+
+    /** 첫 가계부는 여러 권을 쓰기 전의 키를 그대로 쓴다. 업데이트하면 "백업한 적 없음"으로 바뀌면 안 된다. */
+    private fun lastBackupKey(bookId: Long) =
+        if (bookId == LedgerBook.FIRST_ID) KEY_LAST_BACKUP_AT else longPreferencesKey("last_backup_at_$bookId")
 
     private companion object {
         val KEY_LAST_BACKUP_AT = longPreferencesKey("last_backup_at")

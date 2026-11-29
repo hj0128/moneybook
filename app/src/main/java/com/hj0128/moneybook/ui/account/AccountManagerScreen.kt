@@ -74,6 +74,7 @@ import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.data.repository.AccountLimit
 import com.hj0128.moneybook.data.repository.AccountPerformance
+import com.hj0128.moneybook.ui.common.PaletteGrid
 import com.hj0128.moneybook.ui.common.LimitGauge
 import com.hj0128.moneybook.ui.common.PerformanceGauge
 import com.hj0128.moneybook.ui.common.ReorderableList
@@ -886,40 +887,6 @@ private fun DialogLabel(text: String) {
     )
 }
 
-/** 팔레트 12색을 6개씩 두 줄로. 카테고리 관리와 같은 팔레트를 쓴다. */
-@Composable
-private fun PaletteGrid(selected: Int, onSelect: (Int) -> Unit) {
-    Column(modifier = Modifier.selectableGroup()) {
-        CategoryPalette.chunked(6).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                row.forEach { argb ->
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(argb))
-                            .then(
-                                if (argb == selected) {
-                                    Modifier.border(
-                                        width = 3.dp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        shape = CircleShape,
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .clickable(onClickLabel = "색상 선택") { onSelect(argb) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-}
 
 /**
  * 삭제 확인.

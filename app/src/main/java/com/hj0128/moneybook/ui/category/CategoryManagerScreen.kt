@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.TransactionType
+import com.hj0128.moneybook.ui.common.PaletteGrid
 import com.hj0128.moneybook.ui.common.ReorderableList
 import com.hj0128.moneybook.ui.theme.CategoryPalette
 import com.hj0128.moneybook.ui.theme.paletteColorOrDefault
@@ -467,41 +468,6 @@ private fun CategoryEditDialog(
     )
 }
 
-/** 팔레트 12색을 6개씩 두 줄로. LazyGrid 를 다이얼로그 안에 넣으면 높이 계산이 꼬인다. */
-@Composable
-private fun PaletteGrid(selected: Int, onSelect: (Int) -> Unit) {
-    Column(modifier = Modifier.selectableGroup()) {
-        CategoryPalette.chunked(6).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                row.forEach { argb ->
-                    val isSelected = argb == selected
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(argb))
-                            .then(
-                                if (isSelected) {
-                                    Modifier.border(
-                                        width = 3.dp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        shape = CircleShape,
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .clickable(onClickLabel = "색상 선택") { onSelect(argb) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-}
 
 /**
  * 삭제 확인.

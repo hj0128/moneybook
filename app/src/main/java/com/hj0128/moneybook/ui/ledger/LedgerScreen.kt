@@ -22,6 +22,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.data.model.LedgerPeriod
 import com.hj0128.moneybook.data.model.TransactionType
+import com.hj0128.moneybook.ui.book.BookChip
+import com.hj0128.moneybook.ui.book.LedgerBookSheet
+import com.hj0128.moneybook.ui.book.LedgerBookViewModel
 import java.time.YearMonth
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,12 +53,18 @@ fun LedgerScreen(
     onOpenRecurring: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenBudget: () -> Unit,
+    onManageBooks: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LedgerViewModel = viewModel(
         factory = LedgerViewModel.factory(YearMonth.now())
     ),
+    bookViewModel: LedgerBookViewModel = viewModel(factory = LedgerBookViewModel.Factory),
 ) {
+    val books by bookViewModel.books.collectAsStateWithLifecycle()
+    // 가계부가 한 권이면 이름 줄을 감춘다. 한 권만 쓰는 사람에게는 예전 화면 그대로다.
+    val currentBook = books.takeIf { it.size > 1 }?.firstOrNull { it.id == bookViewModel.currentBookId }
+    var choosingBook by remember { mutableStateOf(false) }
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val yearMonth by viewModel.yearMonth.collectAsStateWithLifecycle()
     val categoryType by viewModel.categoryType.collectAsStateWithLifecycle()
@@ -66,8 +76,18 @@ fun LedgerScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
+                // 이름 줄이 붙으면 기본 높이에서는 날짜 줄이 눌린다.
+                expandedHeight = if (currentBook != null) 88.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
                 title = {
-                    PeriodSelector(
+                    Column {
+                        if (currentBook != null) {
+                            BookChip(
+                                book = currentBook,
+                                onClick = { choosingBook = true },
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                        PeriodSelector(
                         // 한 해를 통째로 보는 중이면 제목도 연도만 쓴다. 화살표 보폭과 같은 기준이다.
                         label = when {
                             viewModel.isRangeView(tab, categoryMode) -> categoryPeriod.label
@@ -79,6 +99,7 @@ fun LedgerScreen(
                         onPrevious = viewModel::showPrevious,
                         onNext = viewModel::showNext,
                     )
+                    }
                 },
                 actions = {
                     // 메뉴 안에 넣지 않는다. 자주 쓰는데 한 번 더 눌러야 하면 안 쓰게 된다.
@@ -91,6 +112,7 @@ fun LedgerScreen(
                         onOpenBackup = onOpenBackup,
                         onOpenRecurring = onOpenRecurring,
                         onOpenBudget = onOpenBudget,
+                        onManageBooks = onManageBooks,
                     )
                 },
             )
@@ -143,6 +165,13 @@ fun LedgerScreen(
         }
     }
 
+    if (choosingBook) {
+        LedgerBookSheet(
+            viewModel = bookViewModel,
+            onDismiss = { choosingBook = false },
+        )
+    }
+
     pendingDeleteId?.let { id ->
         DeleteTransactionDialog(
             onConfirm = {
@@ -162,6 +191,7 @@ private fun OverflowMenu(
     onOpenBackup: () -> Unit,
     onOpenRecurring: () -> Unit,
     onOpenBudget: () -> Unit,
+    onManageBooks: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -205,6 +235,14 @@ private fun OverflowMenu(
             onClick = {
                 expanded = false
                 onOpenBackup()
+            },
+        )
+        // 맨 아래에 둔다. 가계부를 한 권만 쓰면 여기서 두 번째를 만든다.
+        DropdownMenuItem(
+            text = { Text("가계부 관리") },
+            onClick = {
+                expanded = false
+                onManageBooks()
             },
         )
     }

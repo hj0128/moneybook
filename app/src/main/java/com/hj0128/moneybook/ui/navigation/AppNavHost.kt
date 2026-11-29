@@ -17,6 +17,7 @@ import com.hj0128.moneybook.ui.budget.BudgetScreen
 import com.hj0128.moneybook.ui.category.CategoryManagerScreen
 import com.hj0128.moneybook.ui.entry.EntryScreen
 import com.hj0128.moneybook.ui.ledger.CategoryDetailScreen
+import com.hj0128.moneybook.ui.book.LedgerBookManagerScreen
 import com.hj0128.moneybook.ui.ledger.DetailSource
 import com.hj0128.moneybook.ui.ledger.LedgerScreen
 import com.hj0128.moneybook.ui.recurring.RecurringScreen
@@ -38,6 +39,7 @@ object Routes {
     const val RECURRING = "recurring"
     const val SEARCH = "search"
     const val BUDGET = "budget"
+    const val LEDGER_BOOKS = "books"
 
     /** 고정 지출 추가. 입력 화면을 반복을 켠 채로 연다. */
     const val RECURRING_NEW = "recurring/new"
@@ -123,8 +125,12 @@ fun AppNavHost(
                 onOpenRecurring = { navController.navigate(Routes.RECURRING) },
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenBudget = { navController.navigate(Routes.BUDGET) },
+                onManageBooks = { navController.navigate(Routes.LEDGER_BOOKS) },
                 onOpenTransaction = { navController.navigate(Routes.entryEdit(it)) },
             )
+        }
+        composable(Routes.LEDGER_BOOKS) {
+            LedgerBookManagerScreen(onBack = { navController.popBackStack() })
         }
         composable(
             route = Routes.ENTRY_EDIT,

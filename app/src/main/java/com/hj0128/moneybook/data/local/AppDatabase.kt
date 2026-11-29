@@ -46,16 +46,26 @@ abstract class AppDatabase : RoomDatabase() {
         /** 백업을 복원할 때 이보다 새 버전에서 만든 파일은 받지 않는다(내려가는 마이그레이션이 없다). */
         const val VERSION = 15
 
-        @Volatile
-        private var instance: AppDatabase? = null
+        /** 가계부 파일마다 하나. 한 파일을 두 번 열면 서로 바뀐 것을 모른다. */
+        private val instances = mutableMapOf<String, AppDatabase>()
 
-        fun getInstance(context: Context): AppDatabase =
-            instance ?: synchronized(this) {
-                instance ?: build(context.applicationContext).also { instance = it }
-            }
+        /**
+         * 가계부 파일 [fileName] 을 연다. 처음 여는 파일이면 기본 카테고리·자산을 넣어 만든다.
+         *
+         * 가계부를 바꿔도 앞의 것을 닫지 않는다. 화면이 넘어가는 동안 앞 화면이 아직 읽고 있을 수 있다.
+         * 파일 몇 개가 열려 있어도 메모리는 얼마 안 든다.
+         */
+        fun open(context: Context, fileName: String = DB_NAME): AppDatabase = synchronized(instances) {
+            instances.getOrPut(fileName) { build(context.applicationContext, fileName) }
+        }
 
-        private fun build(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
+        /** 가계부를 지우기 전에 닫는다. 열린 채로 파일을 지우면 남은 연결이 지운 파일에 쓴다. */
+        fun close(fileName: String) = synchronized(instances) {
+            instances.remove(fileName)?.close()
+        }
+
+        private fun build(context: Context, fileName: String): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, fileName)
                 .addMigrations(*ALL_MIGRATIONS)
                 // 외래키 제약을 실제로 켜준다(Room 은 기본으로 켜지 않는다).
                 .addCallback(object : Callback() {
