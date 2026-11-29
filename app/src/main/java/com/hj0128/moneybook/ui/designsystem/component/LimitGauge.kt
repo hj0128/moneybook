@@ -1,6 +1,7 @@
 package com.hj0128.moneybook.ui.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -140,7 +141,7 @@ fun UsageGauge(
         }
         Spacer(Modifier.height(Spacing.xs))
         if (over) {
-            OverLimitBar(used = used, limit = limit, color = color, overColor = barColor, trackColor = trackColor)
+            OverLimitBar(used = used, limit = limit, overColor = barColor, word = limitWord)
         } else {
             Box(
                 modifier = Modifier
@@ -166,62 +167,64 @@ fun UsageGauge(
 }
 
 /**
- * 넘긴 막대. 막대 전체가 쓴 돈이고, 그 안에서 예산(한도)이 어디까지였는지 눈금으로 보여준다.
+ * 넘긴 막대. 막대 전체가 쓴 돈이고, 그 안에서 예산(한도)이 어디까지였는지 보여준다.
  *
  * 넘겨도 막대를 꽉 찬 빨강 하나로 그리면 10% 넘긴 것과 세 배 쓴 것이 똑같이 보인다.
- * 예산까지는 원래 색, 넘긴 만큼은 빨강으로 이어 그리고 경계에 눈금을 세워
- * "쓴 돈 중 예산이 이만큼"을 한눈에 비교하게 한다. 눈금은 막대보다 위아래로 조금 길게 둔다.
+ * 그래서 한 색(지출 빨강) 안에서 예산까지는 옅게, 넘긴 만큼은 진하게 칠하고 둘 사이를 얇은 틈으로 가른다.
+ * 색을 둘(카테고리 색 + 빨강)로 나누면 서로 부딪혀 눈이 아프고, 굵은 눈금은 손잡이처럼 보여 끌어야 할 것 같다.
+ * 틈 바로 아래 "예산 37%"를 적어 쓴 돈 중 예산이 어디까지였는지 숫자로도 읽게 한다.
  */
 @Composable
-private fun OverLimitBar(used: Long, limit: Long, color: Color, overColor: Color, trackColor: Color) {
+private fun OverLimitBar(used: Long, limit: Long, overColor: Color, word: String) {
     // 예산 0원이면 쓴 돈 전부가 넘긴 돈이다.
-    val limitFraction = animatedFraction(if (used > 0L) (limit.toDouble() / used).toFloat() else 0f)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(14.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
+    val target = if (used > 0L) (limit.toDouble() / used).toFloat() else 0f
+    val limitFraction = animatedFraction(target)
+    val percent = (target * 100).toInt()
+    Column {
         Row(
             modifier = Modifier
+                .padding(vertical = 3.dp)
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(MaterialTheme.shapes.extraSmall)
-                .background(trackColor),
+                .height(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (limitFraction > 0f) {
+            if (limitFraction > 0.01f) {
                 Box(
                     modifier = Modifier
                         .weight(limitFraction)
                         .fillMaxHeight()
-                        .background(color),
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(overColor.copy(alpha = 0.3f)),
                 )
             }
-            if (limitFraction < 1f) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f - limitFraction)
-                        .fillMaxHeight()
-                        .background(overColor),
-                )
-            }
-        }
-        if (limitFraction > 0f) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(limitFraction)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(MaterialTheme.colorScheme.onSurface),
+                    .weight(1f - limitFraction.coerceAtMost(0.99f))
+                    .fillMaxHeight()
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(overColor),
+            )
+        }
+        if (target > 0f) {
+            AtFraction(fraction = limitFraction) {
+                Text(
+                    text = "$word $percent%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+    }
+}
+
+/** [content] 의 가운데를 폭의 [fraction] 자리에 둔다. 양 끝을 넘으면 안쪽으로 밀어 잘리지 않게 한다. */
+@Composable
+private fun AtFraction(fraction: Float, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
+        val child = measurables.single().measure(constraints.copy(minWidth = 0))
+        val width = constraints.maxWidth
+        val x = (width * fraction - child.width / 2f).toInt().coerceIn(0, (width - child.width).coerceAtLeast(0))
+        layout(width, child.height) { child.placeRelative(x, 0) }
     }
 }
 
