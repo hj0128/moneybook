@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -100,7 +100,7 @@ fun BookChip(book: LedgerBook, onClick: () -> Unit, modifier: Modifier = Modifie
             overflow = TextOverflow.Ellipsis,
         )
         Icon(
-            Icons.Default.ArrowDropDown,
+            Icons.Rounded.ArrowDropDown,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
@@ -154,7 +154,7 @@ fun LedgerBookSheet(
                 headlineContent = { Text(book.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = expenses[book.id]?.let { { Text("이번 달 지출 ${it.formatWon()}") } },
                 trailingContent = if (current) {
-                    { Icon(Icons.Default.Check, contentDescription = "지금 보는 가계부", tint = MaterialTheme.colorScheme.primary) }
+                    { Icon(Icons.Rounded.Check, contentDescription = "지금 보는 가계부", tint = MaterialTheme.colorScheme.primary) }
                 } else {
                     null
                 },

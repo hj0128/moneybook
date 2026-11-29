@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -192,7 +192,7 @@ fun CategoryTab(
         if (state.isEmpty) {
             EmptyPlaceholder("${state.period.thisLabel}에는 ${state.type.label} 내역이 없습니다.")
         } else {
-            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
+            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = Spacing.xl)) {
                 if (state.showsBudget) {
                     item(key = "budget") {
                         BudgetCard(state = state, onClick = onOpenBudget)
@@ -270,7 +270,7 @@ private fun SortSelector(
             },
         ) {
             Icon(
-                imageVector = Icons.Default.SwapVert,
+                imageVector = Icons.Rounded.SwapVert,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -347,7 +347,7 @@ private fun UncategorizedRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -506,7 +506,7 @@ private fun CategoryRow(
             )
             // 눌러서 들어갈 수 있다는 표시. 없으면 합계만 보여주는 목록으로 읽힌다.
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.AddActionButton
 import com.hj0128.moneybook.data.model.LedgerPeriod
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.ui.book.BookChip
@@ -119,15 +119,11 @@ fun LedgerScreen(
                 actions = {
                     // 메뉴 안에 넣지 않는다. 자주 쓰는데 한 번 더 눌러야 하면 안 쓰게 된다.
                     IconButton(onClick = onOpenSearch) {
-                        Icon(Icons.Default.Search, contentDescription = "검색")
+                        Icon(Icons.Rounded.Search, contentDescription = "검색")
                     }
+                    AddActionButton(contentDescription = "거래 추가", onClick = onAddTransaction)
                 },
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = onAddTransaction) {
-                Icon(Icons.Default.Add, contentDescription = "거래 추가")
-            }
         },
     ) { innerPadding ->
         Column(
@@ -207,7 +203,7 @@ private fun PeriodSelector(
     var direction by remember { mutableIntStateOf(1) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { direction = -1; onPrevious() }) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "이전")
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "이전")
         }
         AnimatedContent(
             targetState = label,
@@ -224,7 +220,7 @@ private fun PeriodSelector(
             )
         }
         IconButton(onClick = { direction = 1; onNext() }) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "다음")
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "다음")
         }
     }
 }

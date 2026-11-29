@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -100,7 +100,7 @@ private fun FilteredList(
                 onAction = { onSelectFilter(DailyFilter.ALL) },
             )
         } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                 state.groups.forEach { group ->
                     item(key = "header-${group.date}") {
                         DayHeader(group)
@@ -172,7 +172,7 @@ private fun SortToggle(
             },
         ) {
             Icon(
-                imageVector = Icons.Default.SwapVert,
+                imageVector = Icons.Rounded.SwapVert,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )

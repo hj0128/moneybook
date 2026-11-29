@@ -27,12 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -194,7 +194,7 @@ fun EntryScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "닫기")
+                        Icon(Icons.Rounded.Close, contentDescription = "닫기")
                     }
                 },
                 actions = {
@@ -202,7 +202,7 @@ fun EntryScreen(
                     if (state.isEditing || state.isEditingRecurring) {
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(
-                                Icons.Default.Delete,
+                                Icons.Rounded.Delete,
                                 contentDescription = if (state.isEditingRecurring) "고정 지출 그만두기" else "이 내역 삭제",
                             )
                         }
@@ -610,7 +610,7 @@ private fun PickerRow(
             overflow = TextOverflow.Ellipsis,
         )
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.outline,
@@ -725,7 +725,7 @@ private fun RepeatOption(text: String, checked: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(text, fontWeight = if (checked) FontWeight.SemiBold else null) },
         trailingIcon = {
-            if (checked) Icon(Icons.Default.Check, contentDescription = "선택됨", modifier = Modifier.size(18.dp))
+            if (checked) Icon(Icons.Rounded.Check, contentDescription = "선택됨", modifier = Modifier.size(18.dp))
         },
         onClick = onClick,
     )
@@ -771,7 +771,7 @@ private fun RecurringNotice(label: String, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Default.Autorenew,
+            imageVector = Icons.Rounded.Autorenew,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1024,7 +1024,7 @@ private fun ParentItem(
         )
         if (holdsSelection) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = Icons.Rounded.Check,
                 contentDescription = "선택됨",
                 modifier = Modifier.size(16.dp),
                 tint = Color(node.category.colorArgb),
@@ -1032,7 +1032,7 @@ private fun ParentItem(
         }
         if (node.hasChildren) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.outline,
@@ -1075,7 +1075,7 @@ private fun CategoryOption(
         )
         if (selected) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = Icons.Rounded.Check,
                 contentDescription = "선택됨",
                 modifier = Modifier.size(20.dp),
                 tint = color,
@@ -1239,7 +1239,7 @@ private fun AccountParentItem(
         }
         if (holdsSelection) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = Icons.Rounded.Check,
                 contentDescription = "선택됨",
                 modifier = Modifier.size(16.dp),
                 tint = Color(account.colorArgb),
@@ -1247,7 +1247,7 @@ private fun AccountParentItem(
         }
         if (node.hasChildren) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.outline,
@@ -1341,7 +1341,7 @@ private fun AccountOption(
         }
         if (selected) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = Icons.Rounded.Check,
                 contentDescription = "선택됨",
                 modifier = Modifier.size(20.dp),
                 tint = color,
@@ -1482,7 +1482,7 @@ private fun SplitPartRow(
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
                 Icon(
-                    Icons.Default.Close,
+                    Icons.Rounded.Close,
                     contentDescription = "이 줄 삭제",
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.outline,
@@ -1503,7 +1503,7 @@ private fun SplitPartRow(
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.outline,
@@ -1653,7 +1653,7 @@ private fun KeypadKey(
             Text(text, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
         } else {
             Icon(
-                Icons.AutoMirrored.Filled.Backspace,
+                Icons.AutoMirrored.Rounded.Backspace,
                 contentDescription = "한 자리 지우기",
             )
         }

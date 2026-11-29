@@ -18,13 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.AddActionButton
 import com.hj0128.moneybook.ui.designsystem.component.EmptyState
 import com.hj0128.moneybook.ui.designsystem.component.ListDivider
 import com.hj0128.moneybook.ui.designsystem.component.MoneyText
@@ -78,19 +78,18 @@ fun RecurringScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            MbTopAppBar(title = "고정 지출", onBack = onBack)
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
-                Icon(Icons.Default.Add, contentDescription = "고정 지출 추가")
-            }
+            MbTopAppBar(
+                title = "고정 지출",
+                onBack = onBack,
+                actions = { AddActionButton(contentDescription = "고정 지출 추가", onClick = onAdd) },
+            )
         },
     ) { innerPadding ->
         if (state.loaded && state.items.isEmpty()) {
             EmptyState(
                 title = "등록된 고정 지출이 없습니다.",
                 description = "월세, 통신비처럼 정해진 날마다 나가는 돈을 등록하면 그날 자동으로 들어갑니다.",
-                icon = Icons.Default.Autorenew,
+                icon = Icons.Rounded.EventRepeat,
                 actionLabel = "고정 지출 추가",
                 onAction = onAdd,
                 modifier = Modifier.padding(innerPadding),
@@ -102,7 +101,7 @@ fun RecurringScreen(
                 .padding(innerPadding)
                 .fillMaxSize(),
             // 마지막 줄이 FAB 에 가리지 않게.
-            contentPadding = PaddingValues(bottom = Spacing.fabClearance),
+            contentPadding = PaddingValues(bottom = Spacing.xl),
         ) {
             val sections = state.sections
             if (sections.isNotEmpty()) {

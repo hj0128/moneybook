@@ -24,11 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.BenefitCard
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.CategoryTotal
@@ -122,9 +123,9 @@ fun CategoryDetailScreen(
                         onClick = { if (inSelectionMode) viewModel.exitSelection() else onBack() },
                     ) {
                         if (inSelectionMode) {
-                            Icon(Icons.Default.Close, contentDescription = "선택 해제")
+                            Icon(Icons.Rounded.Close, contentDescription = "선택 해제")
                         } else {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "뒤로")
                         }
                     }
                 },
@@ -185,7 +186,7 @@ fun CategoryDetailScreen(
                         }
                     } else if (!state.isEmpty) {
                         IconButton(onClick = viewModel::startSelection) {
-                            Icon(Icons.Default.Checklist, contentDescription = "선택해서 옮기기")
+                            Icon(Icons.Rounded.Checklist, contentDescription = "선택해서 옮기기")
                         }
                     }
                 },
@@ -205,12 +206,21 @@ fun CategoryDetailScreen(
                 onNext = viewModel::showNext,
             )
             if (state.isEmpty) {
+                state.account?.let { account ->
+                    BenefitCard(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+                }
                 CategoryDetailHeader(state)
                 EmptyPlaceholder("${state.period.label}에는\n${state.categoryName} 내역이 없습니다.")
             } else {
                 // 요약·소분류·추이도 목록과 함께 스크롤한다. 한 해를 보면 위에 쌓이는 게 많아서
                 // 고정해 두면 정작 내역 칸이 몇 줄 안 남는다.
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
+                    // 카드 혜택은 맨 위에. 등록해 둔 혜택은 기간과 상관없이 같다.
+                    state.account?.let { account ->
+                        item(key = "benefit") {
+                            BenefitCard(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+                        }
+                    }
                     item(key = "summary") {
                         CategoryDetailHeader(state)
                     }
@@ -505,7 +515,7 @@ private fun DetailPeriodBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onPrevious, enabled = enabled) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "이전")
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "이전")
         }
         Text(
             text = label,
@@ -513,7 +523,7 @@ private fun DetailPeriodBar(
             modifier = Modifier.padding(horizontal = Spacing.s),
         )
         IconButton(onClick = onNext, enabled = enabled) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "다음")
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "다음")
         }
     }
 }

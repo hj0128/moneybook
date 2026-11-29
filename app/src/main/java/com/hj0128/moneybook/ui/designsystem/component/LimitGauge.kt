@@ -8,6 +8,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Redeem
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.util.formatWon
 
 /**
@@ -155,13 +165,13 @@ fun UsageGauge(
 }
 
 /**
- * 실적 막대. "이번 달 실적 180,000 / 300,000원 · 120,000원 남음", 그 아래 "지난달 실적 320,000원 · 달성".
+ * 실적 막대. "이번 달 실적 180,000 / 300,000원 · 120,000원 남음" 한 줄과 막대.
  *
  * 한도 막대와 같은 자리에 같은 순서로 숫자를 놓는다. 다만 한도는 남은 금액이 줄어드는 게
  * 좋은 소식이 아니고 실적은 막대가 차는 게 좋은 소식이라, 넘겨도 빨갛게 바꾸지 않고 "달성"으로 적는다.
  *
- * 지난 실적을 함께 적는 이유: 혜택은 보통 지난달 실적으로 정해진다. 이번 달 막대만 보면
- * "지금 혜택을 받고 있나"를 알 수 없다.
+ * 혜택은 막대 아래에 적지 않는다. 한 번 등록하면 바뀌지 않는 내용이라 목록마다 되풀이하면 줄만 늘어난다.
+ * 카드에 들어가면 맨 위 [BenefitCard] 에 단계별로 모아 보여준다.
  */
 @Composable
 fun PerformanceGauge(
@@ -177,22 +187,21 @@ fun PerformanceGauge(
     val top = tiers.last()
     val doneColor = MaterialTheme.colorScheme.primary
     val rightText = performanceProgressWord(account)
-    val prevText = performancePrevText(account)
-    val currentBenefit = currentBenefitText(account)
-    val nextBenefit = nextBenefitText(account)
+    // 1일이 아닌 날부터 세면 "이번 달"이 달력의 이번 달과 다르다. 어느 날부터인지 붙인다.
+    val periodLabel = account.performancePeriodLabel +
+        account.performanceCustomStartDay?.let { "(${it}일~)" }.orEmpty()
 
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {
-            contentDescription = "${account.name} ${account.performancePeriodLabel} 실적 " +
-                "${used.formatWon()}, 목표 ${target.formatWon()}, $rightText, $prevText" +
-                listOfNotNull(currentBenefit, nextBenefit).joinToString("") { ", $it" }
+            contentDescription = "${account.name} $periodLabel 실적 " +
+                "${used.formatWon()}, 목표 ${target.formatWon()}, $rightText"
         },
     ) {
         // 한 줄에 다 들어가지 않으면 오른쪽 말을 아랫줄로 내린다. 목표 금액을 "700,00…"처럼 자르면 안 된다.
         WrapTrailing(gap = 8.dp) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = "${account.performancePeriodLabel} 실적 ",
+                    text = "$periodLabel 실적 ",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -254,26 +263,79 @@ fun PerformanceGauge(
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = prevText,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (account.performancePrevAchieved) doneColor else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (currentBenefit != null) {
-            Text(
-                text = currentBenefit,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = if (account.currentBenefit != null) doneColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    }
+}
+
+/** 혜택 상자의 한 줄. [reached] 는 이번 실적으로 이 단계를 채웠는지. */
+data class BenefitLine(val tier: Int, val amount: Long, val benefit: String, val reached: Boolean)
+
+/** 혜택을 적은 단계만 순서대로. 혜택을 하나도 안 적었으면 비어 있다. */
+fun benefitLines(account: AccountBalance): List<BenefitLine> {
+    if (!account.hasBenefits) return emptyList()
+    val reached = account.tiersReached(account.performanceUsed)
+    return account.performanceTiers.mapIndexedNotNull { index, amount ->
+        account.performanceTierBenefits[index].takeIf { it.isNotEmpty() }?.let {
+            BenefitLine(tier = index + 1, amount = amount, benefit = it, reached = index < reached)
         }
-        if (nextBenefit != null) {
-            Text(
-                text = nextBenefit,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    }
+}
+
+/**
+ * 카드 혜택 상자. 카드에 들어가면 맨 위에 둔다.
+ *
+ * "300,000원 이상 · 통신비 1만원 할인"처럼 단계마다 한 줄. 이번 실적으로 채운 단계는 체크로 표시한다.
+ * 이번 달·다음 달 혜택을 나눠 적지 않는다. 등록한 혜택은 그대로이고, 얼마나 채웠는지는 체크로 충분하다.
+ */
+@Composable
+fun BenefitCard(
+    account: AccountBalance,
+    modifier: Modifier = Modifier,
+) {
+    val lines = benefitLines(account)
+    if (lines.isEmpty()) return
+    OutlinedCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(modifier = Modifier.padding(Spacing.l)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(Icons.Rounded.Redeem, BadgeColors.orange, size = 32.dp)
+                Spacer(Modifier.width(Spacing.s))
+                Text(text = "혜택", style = MaterialTheme.typography.titleSmall)
+            }
+            Spacer(Modifier.height(Spacing.s))
+            lines.forEach { line ->
+                Row(
+                    modifier = Modifier
+                        .padding(vertical = Spacing.xs)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "${line.amount.formatWon()} 이상 ${line.benefit}" +
+                                if (line.reached) ", 채움" else ""
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (line.reached) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (line.reached) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(Spacing.s))
+                    Text(
+                        text = "${line.amount.formatWon()} 이상",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(Spacing.s))
+                    Text(
+                        text = line.benefit,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (line.reached) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }
@@ -308,54 +370,6 @@ private fun WrapTrailing(
             }
         }
     }
-}
-
-/**
- * 지금 받는 혜택. "이번 달 혜택 · 통신비 1만원 할인" / "이번 달 혜택 없음".
- *
- * 지난 실적 줄 바로 아래에 둔다. 혜택은 지난 실적으로 정해져서 "지난달 1단계 달성"의 결과가 이 줄이다.
- * 혜택을 하나도 안 적었거나, 채운 단계의 혜택만 비워 두었으면 null(줄을 내지 않는다).
- */
-fun currentBenefitText(account: AccountBalance): String? {
-    if (!account.hasBenefits) return null
-    val label = "${account.performancePeriodLabel} 혜택"
-    return when {
-        account.currentBenefit != null -> "$label · ${account.currentBenefit}"
-        account.tiersReached(account.performancePrev) == 0 -> "$label 없음"
-        else -> null
-    }
-}
-
-/**
- * 이번 실적으로 다음에 받을 혜택. 이미 채운 단계의 혜택을 먼저 말하고, 더 채울 단계가 있으면 뒤에 붙인다.
- * - 하나도 못 채움: "120,000원 더 쓰면 다음 달 혜택 · 5% 할인"
- * - 일부 채움: "다음 달 혜택 · 5% 할인 · 250,000원 더 쓰면 10% 할인"
- * - 다 채움: "다음 달 혜택 · 10% 할인"
- * 채운 단계의 혜택을 비워 두었으면 다음 단계 쪽만, 다음 단계 혜택을 비워 두었으면 채운 쪽만 말한다.
- */
-fun nextBenefitText(account: AccountBalance): String? {
-    if (!account.hasBenefits) return null
-    val label = "${account.performanceNextLabel} 혜택"
-    val secured = account.nextCycleBenefit
-    val upsell = account.nextTierBenefit?.let { "${account.performanceRemaining.formatWon()} 더 쓰면 $it" }
-    return when {
-        secured != null && upsell != null -> "$label · $secured · $upsell"
-        secured != null -> "$label · $secured"
-        upsell != null -> "${account.performanceRemaining.formatWon()} 더 쓰면 $label · ${account.nextTierBenefit}"
-        else -> null
-    }
-}
-
-/**
- * "지난달 실적 320,000원 · 달성" / "지난달 실적 210,000원 · 90,000원 미달".
- * 단계가 있으면 "지난달 실적 520,000원 · 1단계 달성". 미달은 1단계까지 모자란 금액이다.
- */
-fun performancePrevText(account: AccountBalance): String {
-    val prev = account.performancePrev
-    // 1일이 아닌 날부터 세면 "지난달"이 달력의 지난달과 다르다. 어느 날 기준인지 함께 적는다.
-    val basis = account.performanceCustomStartDay?.let { " · ${it}일 기준" }.orEmpty()
-    return "${account.performancePrevLabel} 실적 ${prev.formatWon()} · " +
-        performancePrevWord(account, withShortfall = true) + basis
 }
 
 /**

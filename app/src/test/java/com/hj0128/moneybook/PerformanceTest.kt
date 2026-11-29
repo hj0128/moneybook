@@ -6,8 +6,7 @@ import com.hj0128.moneybook.data.model.PerformanceDay
 import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.data.repository.withPerformance
-import com.hj0128.moneybook.ui.designsystem.component.currentBenefitText
-import com.hj0128.moneybook.ui.designsystem.component.nextBenefitText
+import com.hj0128.moneybook.ui.designsystem.component.benefitLines
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -164,7 +163,6 @@ class PerformanceTest {
         val card = card(steps = "700000", benefits = twoTiers, prev = 720_000, used = 100_000)
 
         assertEquals("10% 청구 할인", card.currentBenefit)
-        assertEquals("이번 달 혜택 · 10% 청구 할인", currentBenefitText(card))
     }
 
     @Test
@@ -172,58 +170,33 @@ class PerformanceTest {
         val card = card(steps = "700000", benefits = twoTiers, prev = 100_000)
 
         assertNull(card.currentBenefit)
-        assertEquals("이번 달 혜택 없음", currentBenefitText(card))
     }
 
     @Test
-    fun `하나도 못 채웠으면 1단계 혜택까지 남은 금액`() {
-        val card = card(steps = "700000", benefits = twoTiers, used = 100_000)
-
-        assertEquals("200,000원 더 쓰면 다음 달 혜택 · 통신비 1만원 할인", nextBenefitText(card))
-    }
-
-    @Test
-    fun `채운 단계 혜택을 먼저 말하고 다음 단계까지 남은 금액을 붙인다`() {
+    fun `혜택 상자는 단계마다 한 줄이고 이번 실적으로 채운 단계를 표시한다`() {
         val card = card(steps = "700000", benefits = twoTiers, used = 450_000)
 
-        assertEquals("다음 달 혜택 · 통신비 1만원 할인 · 250,000원 더 쓰면 10% 청구 할인", nextBenefitText(card))
+        val lines = benefitLines(card)
+        assertEquals(listOf("통신비 1만원 할인", "10% 청구 할인"), lines.map { it.benefit })
+        assertEquals(listOf(300_000L, 700_000L), lines.map { it.amount })
+        assertEquals(listOf(true, false), lines.map { it.reached })
     }
 
     @Test
-    fun `채운 단계 혜택을 비워 두었으면 다음 단계 쪽만`() {
-        val card = card(steps = "700000", benefits = NL + "10% 청구 할인", used = 450_000)
+    fun `혜택을 비워 둔 단계는 상자에 넣지 않는다`() {
+        val card = card(steps = "700000", benefits = NL + "10% 청구 할인", used = 800_000)
 
-        assertEquals("250,000원 더 쓰면 다음 달 혜택 · 10% 청구 할인", nextBenefitText(card))
+        val lines = benefitLines(card)
+        assertEquals(listOf(2), lines.map { it.tier })
+        assertTrue(lines.single().reached)
     }
 
     @Test
-    fun `다음 단계 혜택을 비워 두었으면 채운 쪽만`() {
-        val card = card(steps = "700000", benefits = "통신비 1만원 할인", used = 450_000)
-
-        assertEquals("다음 달 혜택 · 통신비 1만원 할인", nextBenefitText(card))
-    }
-
-    @Test
-    fun `다 채우면 다음 달에 받을 혜택`() {
-        val card = card(steps = "700000", benefits = twoTiers, used = 800_000)
-
-        assertEquals("다음 달 혜택 · 10% 청구 할인", nextBenefitText(card))
-    }
-
-    @Test
-    fun `혜택을 안 적었으면 혜택 줄이 없다`() {
+    fun `혜택을 안 적었으면 혜택 상자가 없다`() {
         val card = card(steps = "700000", prev = 800_000)
 
         assertFalse(card.hasBenefits)
-        assertNull(currentBenefitText(card))
-        assertNull(nextBenefitText(card))
-    }
-
-    @Test
-    fun `채운 단계의 혜택만 비워 두면 없음이라고 하지 않는다`() {
-        val card = card(steps = "700000", benefits = NL + "10% 청구 할인", prev = 300_000)
-
-        assertNull(currentBenefitText(card))
+        assertTrue(benefitLines(card).isEmpty())
     }
 
     @Test

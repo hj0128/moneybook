@@ -12,14 +12,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.AddActionButton
 import com.hj0128.moneybook.ui.designsystem.component.NoticeDialog
 import com.hj0128.moneybook.ui.designsystem.component.ConfirmDialog
 import com.hj0128.moneybook.ui.designsystem.component.MbTopAppBar
@@ -77,18 +77,14 @@ fun LedgerBookManagerScreen(
                         TextButton(onClick = viewModel::stopReorder) { Text("완료") }
                     } else if (books.size > 1) {
                         IconButton(onClick = viewModel::startReorder) {
-                            Icon(Icons.Default.SwapVert, contentDescription = "순서 변경")
+                            Icon(Icons.Rounded.SwapVert, contentDescription = "순서 변경")
                         }
+                    }
+                    if (reorderDraft == null) {
+                        AddActionButton(contentDescription = "가계부 추가", onClick = { creating = true })
                     }
                 },
             )
-        },
-        floatingActionButton = {
-            if (reorderDraft == null) {
-                FloatingActionButton(onClick = { creating = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "가계부 추가")
-                }
-            }
         },
     ) { innerPadding ->
         Column(
@@ -109,7 +105,7 @@ fun LedgerBookManagerScreen(
                     BookRow(book = book, current = book.id == viewModel.currentBookId)
                 }
             } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                     items(books, key = { it.id }) { book ->
                         BookRow(
                             book = book,
@@ -182,12 +178,12 @@ private fun BookRow(
         }
         if (onEdit != null) {
             IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "${book.name} 수정")
+                Icon(Icons.Rounded.Edit, contentDescription = "${book.name} 수정")
             }
         }
         if (onDelete != null) {
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "${book.name} 삭제")
+                Icon(Icons.Rounded.Delete, contentDescription = "${book.name} 삭제")
             }
         }
     }

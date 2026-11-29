@@ -20,11 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -136,7 +136,7 @@ fun SearchFilterBar(
                             text = { Text(type?.label ?: "전체 (이체 포함)") },
                             trailingIcon = {
                                 if (type == filters.type) {
-                                    Icon(Icons.Default.Check, contentDescription = "선택됨", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Check, contentDescription = "선택됨", modifier = Modifier.size(18.dp))
                                 }
                             },
                             onClick = {
@@ -198,7 +198,7 @@ private fun FilterButton(
         selected = active,
         onClick = onClick,
         label = { Text(label, maxLines = 1) },
-        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
     )
 }
 
@@ -240,7 +240,7 @@ private fun SelectedChip(label: String, onRemove: () -> Unit) {
         selected = true,
         onClick = onRemove,
         label = { Text(label, maxLines = 1) },
-        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "$label 지우기", modifier = Modifier.size(16.dp)) },
+        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "$label 지우기", modifier = Modifier.size(16.dp)) },
     )
 }
 
@@ -373,7 +373,7 @@ private fun CategoryFilterRow(
         }
         Spacer(Modifier.weight(1f))
         if (selected) {
-            Icon(Icons.Default.Check, contentDescription = "선택됨", tint = color, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Check, contentDescription = "선택됨", tint = color, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -482,7 +482,7 @@ private fun PeriodFilterSheet(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 IconButton(onClick = { shownYear-- }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "이전 해")
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "이전 해")
                 }
                 Text(
                     text = "${shownYear}년",
@@ -492,7 +492,7 @@ private fun PeriodFilterSheet(
                 )
                 // 아직 오지 않은 해에는 내역이 없다.
                 IconButton(onClick = { shownYear++ }, enabled = shownYear < thisMonth.year) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "다음 해")
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "다음 해")
                 }
             }
             MonthGrid(year = shownYear, selected = selected, latest = thisMonth, onToggle = onToggle)

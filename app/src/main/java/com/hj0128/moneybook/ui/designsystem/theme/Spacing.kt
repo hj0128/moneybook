@@ -19,7 +19,4 @@ object Spacing {
 
     /** 화면 좌우 여백. */
     val screen = l
-
-    /** FAB 가 마지막 줄을 가리지 않게 목록 끝에 두는 여백. FAB 56dp + 위아래 16dp. */
-    val fabClearance = 88.dp
 }

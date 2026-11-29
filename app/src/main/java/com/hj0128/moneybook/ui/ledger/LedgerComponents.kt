@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -161,7 +161,7 @@ fun TransactionRow(
                 if (item.recurringId != null) {
                     Spacer(Modifier.width(Spacing.xs))
                     Icon(
-                        imageVector = Icons.Default.Autorenew,
+                        imageVector = Icons.Rounded.Autorenew,
                         contentDescription = "고정 지출",
                         modifier = Modifier.size(14.dp),
                         tint = MaterialTheme.colorScheme.outline,

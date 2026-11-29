@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,7 +57,7 @@ fun MbTopAppBar(
         navigationIcon = {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "뒤로")
                 }
             }
         },
@@ -63,6 +65,19 @@ fun MbTopAppBar(
         scrollBehavior = scrollBehavior,
         modifier = modifier,
     )
+}
+
+/**
+ * 상단 바 오른쪽의 추가 버튼.
+ *
+ * 떠 있는 버튼(FAB)은 목록 마지막 줄의 금액을 가렸다. 상단 바에 두면 아무것도 가리지 않고,
+ * 채운 동그라미라 옆의 검색·정렬 아이콘보다 먼저 눈에 들어온다. 추가가 있는 화면은 모두 같은 자리다.
+ */
+@Composable
+fun AddActionButton(contentDescription: String, onClick: () -> Unit) {
+    FilledIconButton(onClick = onClick) {
+        Icon(Icons.Rounded.Add, contentDescription = contentDescription)
+    }
 }
 
 /**

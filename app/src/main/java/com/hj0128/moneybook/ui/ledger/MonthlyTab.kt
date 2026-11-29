@@ -44,7 +44,7 @@ fun MonthlyTab(
     Column(modifier = modifier.fillMaxSize()) {
         SummaryCard(summary = state.yearTotal)
 
-        LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
             items(state.months, key = { it.monthValue }) { month ->
                 MonthRow(
                     month = month,

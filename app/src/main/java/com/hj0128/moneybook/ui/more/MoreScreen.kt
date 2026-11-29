@@ -8,13 +8,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Autorenew
-import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.ViewModel
@@ -36,6 +37,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hj0128.moneybook.appContainer
 import com.hj0128.moneybook.data.prefs.SettingsRepository
+import com.hj0128.moneybook.ui.designsystem.component.BadgeColors
+import com.hj0128.moneybook.ui.designsystem.component.IconBadge
 import com.hj0128.moneybook.ui.designsystem.component.MbTopAppBar
 import com.hj0128.moneybook.ui.designsystem.component.SectionLabel
 import com.hj0128.moneybook.ui.designsystem.preview.PreviewSurface
@@ -117,18 +120,18 @@ private fun MoreContent(
                 .verticalScroll(rememberScrollState()),
         ) {
             SectionLabel("가계부")
-            MenuRow(Icons.Outlined.Savings, "예산", onOpenBudget)
-            MenuRow(Icons.Outlined.Autorenew, "고정 지출", onOpenRecurring)
-            MenuRow(Icons.Outlined.Category, "카테고리 관리", onManageCategories)
-            MenuRow(Icons.AutoMirrored.Outlined.MenuBook, "가계부 관리", onManageBooks)
+            MenuRow(Icons.Rounded.Savings, BadgeColors.pink, "예산", onOpenBudget)
+            MenuRow(Icons.Rounded.EventRepeat, BadgeColors.blue, "고정 지출", onOpenRecurring)
+            MenuRow(Icons.Rounded.Category, BadgeColors.orange, "카테고리 관리", onManageCategories)
+            MenuRow(Icons.Rounded.AutoStories, BadgeColors.teal, "가계부 관리", onManageBooks)
 
             SectionLabel("데이터")
-            MenuRow(Icons.Outlined.Backup, "백업 / 내보내기", onOpenBackup)
+            MenuRow(Icons.Rounded.CloudUpload, BadgeColors.indigo, "백업 / 내보내기", onOpenBackup)
 
             if (showDynamicColor) {
                 SectionLabel("화면")
                 ListItem(
-                    leadingContent = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+                    leadingContent = { IconBadge(Icons.Rounded.Palette, BadgeColors.purple) },
                     headlineContent = { Text("배경화면 색 쓰기") },
                     supportingContent = {
                         Text("끄면 앱 고유 색을 씁니다. 수입·지출 색은 바뀌지 않습니다.")
@@ -146,13 +149,13 @@ private fun MoreContent(
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+private fun MenuRow(icon: ImageVector, color: Color, title: String, onClick: () -> Unit) {
     ListItem(
-        leadingContent = { Icon(icon, contentDescription = null) },
+        leadingContent = { IconBadge(icon, color) },
         headlineContent = { Text(title) },
         trailingContent = {
             Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )

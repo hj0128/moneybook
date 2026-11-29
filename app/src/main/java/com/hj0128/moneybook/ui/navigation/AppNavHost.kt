@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -135,10 +135,10 @@ private enum class TopLevel(
     val icon: ImageVector,
     val selectedIcon: ImageVector,
 ) {
-    HISTORY(Routes.LEDGER, "내역", Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
-    STATS(Routes.STATS, "통계", Icons.Outlined.PieChart, Icons.Filled.PieChart),
-    ACCOUNTS(Routes.ACCOUNT_MANAGER, "자산", Icons.Outlined.AccountBalanceWallet, Icons.Filled.AccountBalanceWallet),
-    MORE(Routes.MORE, "더보기", Icons.Outlined.Menu, Icons.Filled.Menu),
+    HISTORY(Routes.LEDGER, "내역", Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong),
+    STATS(Routes.STATS, "통계", Icons.Outlined.PieChart, Icons.Rounded.PieChart),
+    ACCOUNTS(Routes.ACCOUNT_MANAGER, "자산", Icons.Outlined.AccountBalanceWallet, Icons.Rounded.AccountBalanceWallet),
+    MORE(Routes.MORE, "더보기", Icons.Outlined.GridView, Icons.Rounded.GridView),
 }
 
 /**

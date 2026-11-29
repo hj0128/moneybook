@@ -12,9 +12,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -87,7 +87,7 @@ fun SearchScreen(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "뒤로")
                     }
                 },
                 title = {
@@ -105,7 +105,7 @@ fun SearchScreen(
                                     viewModel.updateQuery("")
                                     focusRequester.requestFocus()
                                 }) {
-                                    Icon(Icons.Default.Close, contentDescription = "검색어 지우기")
+                                    Icon(Icons.Rounded.Close, contentDescription = "검색어 지우기")
                                 }
                             }
                         },
@@ -156,7 +156,7 @@ fun SearchScreen(
                 state.groups.isEmpty() -> EmptyState(
                     title = if (query.isBlank()) "고른 조건에 맞는 내역이 없습니다."
                     else "'${query.trim()}'에 맞는 내역이 없습니다.",
-                    icon = Icons.Default.SearchOff,
+                    icon = Icons.Rounded.SearchOff,
                     actionLabel = if (query.isBlank()) "조건 모두 해제" else null,
                     onAction = viewModel::clearFilters,
                 )

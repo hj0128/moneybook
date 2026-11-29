@@ -24,16 +24,15 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.AddActionButton
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.CategoryNode
@@ -114,7 +114,7 @@ fun CategoryManagerScreen(
                             }
                         },
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "뒤로")
                     }
                 },
                 title = {
@@ -139,31 +139,21 @@ fun CategoryManagerScreen(
                         TextButton(onClick = viewModel::stopReorder) { Text("완료") }
                     } else if (canReorder(openParent, state)) {
                         IconButton(onClick = viewModel::startReorder) {
-                            Icon(Icons.Default.SwapVert, contentDescription = "순서 변경")
+                            Icon(Icons.Rounded.SwapVert, contentDescription = "순서 변경")
                         }
+                    }
+                    // 순서를 바꾸는 중에는 추가 버튼을 감춘다. 목록이 바뀌면 끌던 자리가 어긋난다.
+                    if (reorderDraft == null) {
+                        val parent = openParent
+                        AddActionButton(
+                            contentDescription = if (parent == null) "대분류 추가" else "소분류 추가",
+                            onClick = {
+                                if (parent == null) viewModel.startAddTopLevel() else viewModel.startAddChild(parent.category)
+                            },
+                        )
                     }
                 },
             )
-        },
-        floatingActionButton = {
-            val parent = openParent
-            // 순서를 바꾸는 중에는 추가 버튼을 감춘다. 목록이 바뀌면 끌던 자리가 어긋난다.
-            if (reorderDraft == null) {
-                FloatingActionButton(
-                    onClick = {
-                        if (parent == null) {
-                            viewModel.startAddTopLevel()
-                        } else {
-                            viewModel.startAddChild(parent.category)
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = if (parent == null) "대분류 추가" else "소분류 추가",
-                    )
-                }
-            }
         },
     ) { innerPadding ->
         Column(
@@ -202,7 +192,7 @@ fun CategoryManagerScreen(
                     }
                 }
 
-                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                     items(state.nodes, key = { it.category.id }) { node ->
                         ParentRow(
                             node = node,
@@ -217,7 +207,7 @@ fun CategoryManagerScreen(
                 if (parent.children.isEmpty()) {
                     EmptyChildren(parentName = parent.category.name)
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                         items(parent.children, key = { it.id }) { child ->
                             ChildRow(
                                 category = child,
@@ -295,7 +285,7 @@ private fun ParentRow(
         }
         RowActions(name = node.category.name, onEdit = onEdit, onDelete = onDelete)
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.outline,
@@ -341,7 +331,7 @@ private fun ChildRow(
 private fun RowActions(name: String, onEdit: () -> Unit, onDelete: () -> Unit) {
     IconButton(onClick = onEdit) {
         Icon(
-            imageVector = Icons.Default.Edit,
+            imageVector = Icons.Rounded.Edit,
             contentDescription = "$name 수정",
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -349,7 +339,7 @@ private fun RowActions(name: String, onEdit: () -> Unit, onDelete: () -> Unit) {
     }
     IconButton(onClick = onDelete) {
         Icon(
-            imageVector = Icons.Default.Delete,
+            imageVector = Icons.Rounded.Delete,
             contentDescription = "$name 삭제",
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
