@@ -1,4 +1,4 @@
-package com.hj0128.moneybook.ui.common
+package com.hj0128.moneybook.ui.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,7 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hj0128.moneybook.data.model.AccountBalance
-import com.hj0128.moneybook.ui.theme.LocalLedgerColors
+import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.util.formatWon
 
 /**

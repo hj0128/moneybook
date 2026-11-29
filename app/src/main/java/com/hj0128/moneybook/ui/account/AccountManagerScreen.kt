@@ -74,12 +74,12 @@ import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.data.repository.AccountLimit
 import com.hj0128.moneybook.data.repository.AccountPerformance
-import com.hj0128.moneybook.ui.common.PaletteGrid
-import com.hj0128.moneybook.ui.common.LimitGauge
-import com.hj0128.moneybook.ui.common.PerformanceGauge
-import com.hj0128.moneybook.ui.common.ReorderableList
-import com.hj0128.moneybook.ui.theme.CategoryPalette
-import com.hj0128.moneybook.ui.theme.paletteColorOrDefault
+import com.hj0128.moneybook.ui.designsystem.component.PaletteGrid
+import com.hj0128.moneybook.ui.designsystem.component.LimitGauge
+import com.hj0128.moneybook.ui.designsystem.component.PerformanceGauge
+import com.hj0128.moneybook.ui.designsystem.component.ReorderableList
+import com.hj0128.moneybook.ui.designsystem.theme.CategoryPalette
+import com.hj0128.moneybook.ui.designsystem.theme.paletteColorOrDefault
 import com.hj0128.moneybook.util.formatWon
 import com.hj0128.moneybook.util.withSubjectJosa
 

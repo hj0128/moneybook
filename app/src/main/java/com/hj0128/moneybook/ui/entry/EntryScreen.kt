@@ -90,8 +90,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.ui.book.currentBookNameIfMany
-import com.hj0128.moneybook.ui.common.limitSummary
-import com.hj0128.moneybook.ui.common.performanceSummary
+import com.hj0128.moneybook.ui.designsystem.component.limitSummary
+import com.hj0128.moneybook.ui.designsystem.component.performanceSummary
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.AccountNode
@@ -99,7 +99,7 @@ import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.RepeatUnit
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.data.model.toAccountNodes
-import com.hj0128.moneybook.ui.theme.LocalLedgerColors
+import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.util.formatAmount
 import com.hj0128.moneybook.util.formatFull
 import com.hj0128.moneybook.util.formatWon

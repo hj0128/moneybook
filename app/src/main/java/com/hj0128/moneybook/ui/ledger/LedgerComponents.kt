@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.hj0128.moneybook.data.model.MonthlySummary
 import com.hj0128.moneybook.data.model.TransactionDetail
 import com.hj0128.moneybook.data.model.TransactionType
-import com.hj0128.moneybook.ui.theme.LocalLedgerColors
+import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.util.formatListHeader
 import com.hj0128.moneybook.util.formatSignedWon
 import com.hj0128.moneybook.util.formatWon

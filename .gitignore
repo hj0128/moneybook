@@ -12,3 +12,6 @@ local.properties
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Mobbin 등 다른 앱 화면 캡처. 남의 저작물이라 공개 저장소에 올리지 않는다.
+docs/ui-refs/

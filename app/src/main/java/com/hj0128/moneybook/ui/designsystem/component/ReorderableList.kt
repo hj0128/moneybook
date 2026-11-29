@@ -1,4 +1,4 @@
-package com.hj0128.moneybook.ui.common
+package com.hj0128.moneybook.ui.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures

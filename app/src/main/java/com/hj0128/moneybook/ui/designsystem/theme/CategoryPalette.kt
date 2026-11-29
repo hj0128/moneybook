@@ -1,4 +1,4 @@
-package com.hj0128.moneybook.ui.theme
+package com.hj0128.moneybook.ui.designsystem.theme
 
 /**
  * 카테고리에 고를 수 있는 색.

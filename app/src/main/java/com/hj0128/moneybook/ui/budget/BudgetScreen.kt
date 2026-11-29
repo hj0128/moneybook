@@ -59,7 +59,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.data.model.BudgetRow
 import com.hj0128.moneybook.data.model.BudgetSummary
 import com.hj0128.moneybook.data.model.PeriodUnit
-import com.hj0128.moneybook.ui.common.UsageGauge
+import com.hj0128.moneybook.ui.designsystem.component.UsageGauge
 import com.hj0128.moneybook.util.formatShortWon
 import com.hj0128.moneybook.util.formatWon
 import java.time.YearMonth

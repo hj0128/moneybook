@@ -1,4 +1,4 @@
-package com.hj0128.moneybook.ui.theme
+package com.hj0128.moneybook.ui.designsystem.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle

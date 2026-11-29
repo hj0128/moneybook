@@ -1,4 +1,4 @@
-package com.hj0128.moneybook.ui.theme
+package com.hj0128.moneybook.ui.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 

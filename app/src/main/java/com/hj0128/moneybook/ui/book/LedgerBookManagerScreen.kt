@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.data.book.LedgerBook
-import com.hj0128.moneybook.ui.common.ReorderableList
+import com.hj0128.moneybook.ui.designsystem.component.ReorderableList
 import com.hj0128.moneybook.util.formatAmount
 
 /**

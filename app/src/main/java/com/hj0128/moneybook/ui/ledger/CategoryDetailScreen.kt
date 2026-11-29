@@ -63,10 +63,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.CategoryTotal
 import com.hj0128.moneybook.data.model.TransactionType
-import com.hj0128.moneybook.ui.common.LimitGauge
-import com.hj0128.moneybook.ui.common.PerformanceGauge
-import com.hj0128.moneybook.ui.common.UsageGauge
-import com.hj0128.moneybook.ui.theme.LocalLedgerColors
+import com.hj0128.moneybook.ui.designsystem.component.LimitGauge
+import com.hj0128.moneybook.ui.designsystem.component.PerformanceGauge
+import com.hj0128.moneybook.ui.designsystem.component.UsageGauge
+import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.util.formatWon
 import com.hj0128.moneybook.data.model.LedgerPeriod
 import kotlin.math.roundToInt

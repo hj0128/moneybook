@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hj0128.moneybook.data.model.MonthTotal
-import com.hj0128.moneybook.ui.theme.LocalLedgerColors
+import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.util.formatSignedWon
 import com.hj0128.moneybook.util.formatWon
 

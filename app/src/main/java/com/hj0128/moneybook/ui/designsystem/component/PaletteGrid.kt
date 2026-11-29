@@ -1,4 +1,4 @@
-package com.hj0128.moneybook.ui.common
+package com.hj0128.moneybook.ui.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hj0128.moneybook.ui.theme.CategoryPalette
+import com.hj0128.moneybook.ui.designsystem.theme.CategoryPalette
 
 /** 팔레트 12색을 6개씩 두 줄로. 카테고리·자산·가계부가 같은 팔레트를 쓴다. */
 @Composable

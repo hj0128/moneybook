@@ -6,8 +6,8 @@ import com.hj0128.moneybook.data.model.PerformanceDay
 import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.data.repository.withPerformance
-import com.hj0128.moneybook.ui.common.currentBenefitText
-import com.hj0128.moneybook.ui.common.nextBenefitText
+import com.hj0128.moneybook.ui.designsystem.component.currentBenefitText
+import com.hj0128.moneybook.ui.designsystem.component.nextBenefitText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

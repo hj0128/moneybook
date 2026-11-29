@@ -6,7 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import com.hj0128.moneybook.ui.navigation.AppNavHost
-import com.hj0128.moneybook.ui.theme.MoneyBookTheme
+import com.hj0128.moneybook.ui.designsystem.theme.MoneyBookTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {

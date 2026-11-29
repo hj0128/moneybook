@@ -44,7 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.ui.ledger.DayHeader
 import com.hj0128.moneybook.ui.ledger.TransactionDivider
 import com.hj0128.moneybook.ui.ledger.TransactionRow
-import com.hj0128.moneybook.ui.theme.LocalLedgerColors
+import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.util.formatAmount
 import com.hj0128.moneybook.util.formatListHeader
 import com.hj0128.moneybook.util.formatWon

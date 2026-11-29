@@ -48,8 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hj0128.moneybook.MainActivity
 import com.hj0128.moneybook.MoneyBookApp
 import com.hj0128.moneybook.data.book.LedgerBook
-import com.hj0128.moneybook.ui.common.PaletteGrid
-import com.hj0128.moneybook.ui.theme.CategoryPalette
+import com.hj0128.moneybook.ui.designsystem.component.PaletteGrid
+import com.hj0128.moneybook.ui.designsystem.theme.CategoryPalette
 import com.hj0128.moneybook.util.formatWon
 import kotlinx.coroutines.launch
 

@@ -67,10 +67,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.TransactionType
-import com.hj0128.moneybook.ui.common.PaletteGrid
-import com.hj0128.moneybook.ui.common.ReorderableList
-import com.hj0128.moneybook.ui.theme.CategoryPalette
-import com.hj0128.moneybook.ui.theme.paletteColorOrDefault
+import com.hj0128.moneybook.ui.designsystem.component.PaletteGrid
+import com.hj0128.moneybook.ui.designsystem.component.ReorderableList
+import com.hj0128.moneybook.ui.designsystem.theme.CategoryPalette
+import com.hj0128.moneybook.ui.designsystem.theme.paletteColorOrDefault
 import com.hj0128.moneybook.util.withSubjectJosa
 
 private val manageableTypes = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
