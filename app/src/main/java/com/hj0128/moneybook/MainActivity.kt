@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.hj0128.moneybook.ui.navigation.AppNavHost
 import com.hj0128.moneybook.ui.designsystem.theme.MoneyBookTheme
@@ -13,9 +15,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val settings = (application as MoneyBookApp).container.settingsRepository
         setContent {
-            MoneyBookTheme {
-                AppNavHost()
+            // 설정을 읽기 전에는 그리지 않는다. 기본값으로 먼저 그렸다가 바뀌면 첫 화면 색이 한 번 번쩍인다.
+            val dynamicColor by settings.dynamicColor.collectAsStateWithLifecycle(initialValue = null)
+            dynamicColor?.let { dynamic ->
+                MoneyBookTheme(dynamicColor = dynamic) {
+                    AppNavHost()
+                }
             }
         }
     }

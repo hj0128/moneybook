@@ -3,6 +3,7 @@ package com.hj0128.moneybook.data.prefs
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -51,6 +52,16 @@ class SettingsRepository(context: Context) {
     }
 
     /**
+     * 배경화면 색(안드로이드 12+)을 앱 색으로 쓸지. 기본은 끔이다.
+     * 수입 파랑·지출 빨강과 부딪히지 않는 앱 고유 색을 기본으로 보여준다.
+     */
+    val dynamicColor: Flow<Boolean> = dataStore.data.map { preferences -> preferences[KEY_DYNAMIC_COLOR] ?: false }
+
+    suspend fun setDynamicColor(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_DYNAMIC_COLOR] = enabled }
+    }
+
+    /**
      * 그 가계부의 백업 파일을 마지막으로 만든 시각(epoch millis). 한 번도 안 했으면 null.
      * 가계부마다 따로다. 집 가계부를 백업했다고 용돈 가계부까지 백업된 것처럼 보이면 안 된다.
      */
@@ -74,5 +85,6 @@ class SettingsRepository(context: Context) {
         val KEY_LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         val KEY_DAY_SORT_ORDER = stringPreferencesKey("day_sort_order")
         val KEY_CATEGORY_SORT_ORDER = stringPreferencesKey("category_sort_order")
+        val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     }
 }
