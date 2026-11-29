@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.component.animatedFraction
 import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.AccountBalance
@@ -363,7 +364,7 @@ private fun UncategorizedRow(
             if (ratio > 0f) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(ratio.coerceIn(0f, 1f))
+                        .fillMaxWidth(animatedFraction(ratio))
                         .height(6.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
                         .background(MaterialTheme.colorScheme.outline),
@@ -528,7 +529,7 @@ private fun CategoryRow(
             if (ratio > 0f) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(ratio.coerceIn(0f, 1f))
+                        .fillMaxWidth(animatedFraction(ratio))
                         .height(6.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
                         .background(color),

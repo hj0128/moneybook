@@ -188,3 +188,24 @@ M3 지침과 맞추는 지점을 같이 적는다.
 1. 동적 색상: 기본 끄기, 설정에서 켤 수 있음
 2. 내비게이션: 하단 바 4탭(내역 / 통계 / 자산 / 더보기)
 3. 카테고리 아바타: 하지 않는다. 내역 줄 앞의 색 점은 그대로 두고 줄 높이·여백만 지침에 맞춘다
+
+## 진행 결과 (2026-11-29, `ui-redesign` 브랜치)
+
+| 커밋 | 내용 |
+|---|---|
+| 1 | `ui/designsystem/{theme,component,preview}` 로 이동, `@ThemePreviews` |
+| 2·3 | 색 전체 역할, `LedgerColors`(수입·지출·이체), 글자 15단계 + 금액 글자, Shapes, Spacing, 동적 색상 기본 끔 |
+| 4 | 공통 부품: `MoneyText`, `SummaryCard`, `MbTopAppBar`, `EmptyState`, `SectionHeader`/`SectionLabel`, `ListDivider`, `SheetTitle`, `ConfirmDialog`/`NoticeDialog` |
+| 5 | 하단 바(내역 / 통계 / 자산 / 더보기), 더보기 화면과 배경화면 색 토글 |
+| 6 | 모든 화면을 토큰·공통 부품으로 |
+| 7 | 막대 길이 애니메이션, 기간 제목 슬라이드, 선택 줄 배경 전환 |
+
+화면 코드(designsystem 밖)의 직접 지정 수: `.dp` 509 → 117(대부분 점·막대·아이콘 크기), `fontWeight =` 51 → 15(선택 상태 굵기 등 의도된 것), 표면색 투명도 14 → 7(모두 카테고리 색을 옅게 까는 곳), `RoundedCornerShape` 18 → 1(막대 위쪽만 둥근 모양).
+
+하지 않은 것:
+- `MbIcons` 아이콘 모음 — 아이콘을 쓰는 곳이 적어 모을 이득이 작았다
+- `EntryScreen` 파일 쪼개기, `MbTextField` 래퍼 — 동작을 건드릴 위험에 비해 화면 변화가 없다. 다음에 입력 화면을 고칠 때 함께
+- 검색창을 M3 `SearchBar` 로 바꾸기, 날짜 머리글 고정(stickyHeader)
+- 카테고리·자산 관리의 상단 바는 제목 자리에 색 점과 하위 이름이 들어가 `MbTopAppBar` 로 옮기지 않았다
+- 스크린샷 테스트(Roborazzi)
+- 기기 확인은 라이트 모드에서 내역·월별·통계·카테고리 상세·자산·더보기·입력·예산·고정 지출을 봤다. 다크 모드·큰 글자는 미리보기로만 확인할 수 있다

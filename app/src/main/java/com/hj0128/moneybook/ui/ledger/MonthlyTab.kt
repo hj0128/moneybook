@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.component.animatedFraction
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.MonthTotal
 import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
@@ -131,7 +132,7 @@ private fun AmountBar(value: Long, maxValue: Long, color: Color) {
         if (fraction > 0f) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .fillMaxWidth(animatedFraction(fraction))
                     .height(6.dp)
                     .clip(MaterialTheme.shapes.extraSmall)
                     .background(color),

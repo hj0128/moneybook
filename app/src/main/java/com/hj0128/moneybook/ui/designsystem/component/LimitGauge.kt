@@ -144,7 +144,7 @@ fun UsageGauge(
             if (fraction > 0f) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction)
+                        .fillMaxWidth(animatedFraction(fraction))
                         .height(8.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
                         .background(barColor),
@@ -231,7 +231,7 @@ fun PerformanceGauge(
             if (fraction > 0f) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction)
+                        .fillMaxWidth(animatedFraction(fraction))
                         .height(8.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
                         .background(if (achieved) doneColor else Color(account.colorArgb)),
