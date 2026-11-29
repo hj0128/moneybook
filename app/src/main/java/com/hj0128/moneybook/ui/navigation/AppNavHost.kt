@@ -2,6 +2,30 @@ package com.hj0128.moneybook.ui.navigation
 
 import android.os.Bundle
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.hj0128.moneybook.ui.ledger.LedgerViewModel
+import com.hj0128.moneybook.ui.more.MoreScreen
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -26,7 +50,14 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 object Routes {
+    /** 하단 바 '내역'. 일별·월별 탭. */
     const val LEDGER = "ledger"
+
+    /** 하단 바 '통계'. 카테고리·결제수단별 합계. */
+    const val STATS = "stats"
+
+    /** 하단 바 '더보기'. 관리 화면과 설정. */
+    const val MORE = "more"
     const val ENTRY = "entry"
 
     /** 기존 내역 수정. 입력 화면을 그대로 쓰고 채워둘 내역 id 만 넘긴다. */
@@ -97,10 +128,84 @@ object Routes {
     }
 }
 
+/** 하단 바에 두는 최상위 화면. 이 화면들에서만 바가 보인다. */
+private enum class TopLevel(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+) {
+    HISTORY(Routes.LEDGER, "내역", Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
+    STATS(Routes.STATS, "통계", Icons.Outlined.PieChart, Icons.Filled.PieChart),
+    ACCOUNTS(Routes.ACCOUNT_MANAGER, "자산", Icons.Outlined.AccountBalanceWallet, Icons.Filled.AccountBalanceWallet),
+    MORE(Routes.MORE, "더보기", Icons.Outlined.Menu, Icons.Filled.Menu),
+}
+
+/**
+ * 앱 전체 화면 길.
+ *
+ * 하단 바는 최상위 네 화면에서만 보인다. 입력·상세·관리 화면은 화면 전체를 쓴다.
+ * 바깥 Scaffold 는 시스템 바 여백을 잡지 않고 하단 바 높이만 안쪽에 넘긴다.
+ * 시스템 바 여백은 안쪽 화면이 각자 잡고, 하단 바가 이미 잡은 만큼은 빼고 잡는다.
+ */
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
+) {
+    // 내역과 통계가 함께 쓴다. 액티비티 범위라 두 화면을 오가도 보던 기간이 이어진다.
+    // 가계부를 바꾸면 액티비티를 새로 띄우므로 다른 가계부의 상태가 섞이지 않는다.
+    val ledgerViewModel: LedgerViewModel = viewModel(factory = LedgerViewModel.factory(YearMonth.now()))
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val currentTop = TopLevel.entries.firstOrNull { it.route == currentRoute }
+
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            if (currentTop != null) {
+                NavigationBar {
+                    TopLevel.entries.forEach { top ->
+                        val selected = top == currentTop
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { if (!selected) navController.navigateToTop(top.route) },
+                            icon = { Icon(if (selected) top.selectedIcon else top.icon, contentDescription = null) },
+                            label = { Text(top.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        AppNavGraph(
+            navController = navController,
+            ledgerViewModel = ledgerViewModel,
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
+        )
+    }
+}
+
+/**
+ * 하단 바 탭 사이 이동. 탭마다 보던 자리(스크롤, 열어 둔 상위 자산)를 남겨 두고,
+ * 같은 탭을 여러 번 눌러도 뒤로 가기 기록이 쌓이지 않게 한다.
+ */
+private fun NavHostController.navigateToTop(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+@Composable
+private fun AppNavGraph(
+    navController: NavHostController,
+    ledgerViewModel: LedgerViewModel,
+    modifier: Modifier = Modifier,
 ) {
     NavHost(
         navController = navController,
@@ -109,6 +214,8 @@ fun AppNavHost(
     ) {
         composable(Routes.LEDGER) {
             LedgerScreen(
+                stats = false,
+                viewModel = ledgerViewModel,
                 onAddTransaction = { navController.navigate(Routes.ENTRY) },
                 onOpenCategory = { categoryId, period ->
                     navController.navigate(Routes.categoryDetail(categoryId, period))
@@ -119,14 +226,37 @@ fun AppNavHost(
                 onOpenAccount = { accountId, type, period ->
                     navController.navigate(Routes.accountDetail(accountId, type, period))
                 },
-                onManageCategories = { navController.navigate(Routes.CATEGORY_MANAGER) },
-                onManageAccounts = { navController.navigate(Routes.ACCOUNT_MANAGER) },
-                onOpenBackup = { navController.navigate(Routes.BACKUP) },
-                onOpenRecurring = { navController.navigate(Routes.RECURRING) },
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenBudget = { navController.navigate(Routes.BUDGET) },
-                onManageBooks = { navController.navigate(Routes.LEDGER_BOOKS) },
                 onOpenTransaction = { navController.navigate(Routes.entryEdit(it)) },
+            )
+        }
+        composable(Routes.STATS) {
+            LedgerScreen(
+                stats = true,
+                viewModel = ledgerViewModel,
+                onAddTransaction = { navController.navigate(Routes.ENTRY) },
+                onOpenCategory = { categoryId, period ->
+                    navController.navigate(Routes.categoryDetail(categoryId, period))
+                },
+                onOpenUncategorized = { type, period ->
+                    navController.navigate(Routes.uncategorized(type, period))
+                },
+                onOpenAccount = { accountId, type, period ->
+                    navController.navigate(Routes.accountDetail(accountId, type, period))
+                },
+                onOpenSearch = { navController.navigate(Routes.SEARCH) },
+                onOpenBudget = { navController.navigate(Routes.BUDGET) },
+                onOpenTransaction = { navController.navigate(Routes.entryEdit(it)) },
+            )
+        }
+        composable(Routes.MORE) {
+            MoreScreen(
+                onManageCategories = { navController.navigate(Routes.CATEGORY_MANAGER) },
+                onOpenBudget = { navController.navigate(Routes.BUDGET) },
+                onOpenRecurring = { navController.navigate(Routes.RECURRING) },
+                onOpenBackup = { navController.navigate(Routes.BACKUP) },
+                onManageBooks = { navController.navigate(Routes.LEDGER_BOOKS) },
             )
         }
         composable(Routes.LEDGER_BOOKS) {
@@ -147,7 +277,7 @@ fun AppNavHost(
             CategoryManagerScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.ACCOUNT_MANAGER) {
-            AccountManagerScreen(onBack = { navController.popBackStack() })
+            AccountManagerScreen(onBack = null)
         }
         composable(Routes.BACKUP) {
             BackupScreen(onBack = { navController.popBackStack() })

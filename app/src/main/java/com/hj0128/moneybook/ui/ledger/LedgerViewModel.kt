@@ -311,6 +311,25 @@ class LedgerViewModel(
         _tab.value = tab
     }
 
+    /** 내역 화면(일별/월별)에서 마지막으로 본 탭. 통계에 다녀와도 보던 탭으로 돌아온다. */
+    private var lastHistoryTab = LedgerTab.DAILY
+
+    /**
+     * 하단 바의 내역·통계 중 어느 쪽을 보는지 알린다.
+     *
+     * 두 화면이 이 ViewModel 하나를 함께 써서, 통계로 넘어가도 보던 달이 그대로 이어진다.
+     * 통계는 카테고리별 탭과 같고, 내역은 일별·월별 중 마지막에 보던 탭이다.
+     */
+    fun showSection(stats: Boolean) {
+        val current = _tab.value
+        if (stats) {
+            if (current != LedgerTab.CATEGORY) lastHistoryTab = current
+            _tab.value = LedgerTab.CATEGORY
+        } else if (current == LedgerTab.CATEGORY) {
+            _tab.value = lastHistoryTab
+        }
+    }
+
     fun selectDailyFilter(filter: DailyFilter) {
         _dailyFilter.value = filter
     }

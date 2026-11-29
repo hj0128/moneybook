@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.MonthTotal
 import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.util.formatSignedWon
@@ -43,7 +44,7 @@ fun MonthlyTab(
     Column(modifier = modifier.fillMaxSize()) {
         SummaryCard(summary = state.yearTotal)
 
-        LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
             items(state.months, key = { it.monthValue }) { month ->
                 MonthRow(
                     month = month,

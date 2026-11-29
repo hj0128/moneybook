@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.DaySortOrder
 
 /** 일별 탭: 한 달을 날짜별로 묶어 보여준다. */
@@ -37,6 +38,7 @@ fun DailyTab(
     viewModel: LedgerViewModel,
     onRequestDelete: (Long) -> Unit,
     onOpenTransaction: (Long) -> Unit,
+    onAddTransaction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.dailyState.collectAsStateWithLifecycle()
@@ -45,7 +47,11 @@ fun DailyTab(
         SummaryCard(summary = state.summary)
 
         if (!state.hasAnyInMonth) {
-            EmptyPlaceholder("이 달의 내역이 없습니다.")
+            EmptyPlaceholder(
+                message = "이 달의 내역이 없습니다.",
+                actionLabel = "내역 추가",
+                onAction = onAddTransaction,
+            )
         } else {
             // return@Column 으로 일찍 빠져나가면 안 된다. 첫 화면(빈 상태)에서 빠져나간 뒤
             // 데이터가 들어와 다시 그릴 때 아래 줄이 제대로 구성되지 않는다.
@@ -72,7 +78,7 @@ private fun FilteredList(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp),
+                .padding(start = Spacing.screen, end = Spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterSelector(
@@ -88,9 +94,13 @@ private fun FilteredList(
 
         if (state.isEmpty) {
             // 필터를 풀면 내역이 있다는 걸 알려야 한다. 그냥 "없음"이면 데이터가 날아간 줄 안다.
-            EmptyPlaceholder("이 달에는 ${state.filter.label} 내역이 없습니다.")
+            EmptyPlaceholder(
+                message = "이 달에는 ${state.filter.label} 내역이 없습니다.",
+                actionLabel = "전체 보기",
+                onAction = { onSelectFilter(DailyFilter.ALL) },
+            )
         } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
                 state.groups.forEach { group ->
                     item(key = "header-${group.date}") {
                         DayHeader(group)
@@ -125,7 +135,7 @@ private fun FilterSelector(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         DailyFilter.entries.forEach { filter ->
             FilterChip(
@@ -172,19 +182,5 @@ private fun SortToggle(
                 style = MaterialTheme.typography.labelLarge,
             )
         }
-    }
-}
-
-@Composable
-fun EmptyPlaceholder(message: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

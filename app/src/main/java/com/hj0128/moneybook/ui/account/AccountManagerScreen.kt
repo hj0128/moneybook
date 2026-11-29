@@ -97,7 +97,8 @@ private val accountTypes = listOf(AccountType.CASH, AccountType.BANK, AccountTyp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountManagerScreen(
-    onBack: () -> Unit,
+    // 하단 바의 '자산' 탭으로 열리면 돌아갈 곳이 없어 비워 둔다.
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     viewModel: AccountManagerViewModel = viewModel(factory = AccountManagerViewModel.factory()),
 ) {
@@ -118,23 +119,25 @@ fun AccountManagerScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            when {
-                                reorderDraft != null -> viewModel.stopReorder()
-                                openParent != null -> viewModel.closeParent()
-                                else -> onBack()
-                            }
-                        },
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
+                    if (reorderDraft != null || openParent != null || onBack != null) {
+                        IconButton(
+                            onClick = {
+                                when {
+                                    reorderDraft != null -> viewModel.stopReorder()
+                                    openParent != null -> viewModel.closeParent()
+                                    else -> onBack?.invoke()
+                                }
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
+                        }
                     }
                 },
                 title = {
                     val parent = openParent
                     when {
                         reorderDraft != null -> Text("순서 변경")
-                        parent == null -> Text("자산 관리")
+                        parent == null -> Text("자산")
                         else -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier

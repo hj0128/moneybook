@@ -1,5 +1,11 @@
 package com.hj0128.moneybook.ui.ledger
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,23 +14,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,34 +43,44 @@ import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.ui.book.BookChip
 import com.hj0128.moneybook.ui.book.LedgerBookSheet
 import com.hj0128.moneybook.ui.book.LedgerBookViewModel
-import java.time.YearMonth
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 
+/** 내역 화면에 두는 탭. 카테고리별은 하단 바의 '통계'가 맡는다. */
+private val HistoryTabs = listOf(LedgerTab.DAILY, LedgerTab.MONTHLY)
+
+/**
+ * 원장. 하단 바의 '내역'(일별·월별)과 '통계'(카테고리별)가 이 화면 하나를 [stats] 로 나눠 쓴다.
+ *
+ * 둘이 같은 [viewModel] 을 받아 보던 기간이 이어진다. 내역에서 11월을 보다 통계로 가면 11월 통계가 나온다.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LedgerScreen(
+    stats: Boolean,
+    viewModel: LedgerViewModel,
     onAddTransaction: () -> Unit,
     onOpenCategory: (categoryId: Long, period: LedgerPeriod) -> Unit,
     onOpenUncategorized: (type: TransactionType, period: LedgerPeriod) -> Unit,
     onOpenAccount: (accountId: Long, type: TransactionType, period: LedgerPeriod) -> Unit,
-    onManageCategories: () -> Unit,
-    onManageAccounts: () -> Unit,
-    onOpenBackup: () -> Unit,
-    onOpenRecurring: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenBudget: () -> Unit,
-    onManageBooks: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: LedgerViewModel = viewModel(
-        factory = LedgerViewModel.factory(YearMonth.now())
-    ),
     bookViewModel: LedgerBookViewModel = viewModel(factory = LedgerBookViewModel.Factory),
 ) {
+    LaunchedEffect(stats) { viewModel.showSection(stats) }
+
     val books by bookViewModel.books.collectAsStateWithLifecycle()
     // 가계부가 한 권이면 이름 줄을 감춘다. 한 권만 쓰는 사람에게는 예전 화면 그대로다.
     val currentBook = books.takeIf { it.size > 1 }?.firstOrNull { it.id == bookViewModel.currentBookId }
     var choosingBook by remember { mutableStateOf(false) }
-    val tab by viewModel.tab.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.tab.collectAsStateWithLifecycle()
+    // 탭을 바꾸는 LaunchedEffect 는 첫 그림 다음에 돈다. 그 한 장면에도 맞는 내용을 그리도록 여기서 정한다.
+    val tab = when {
+        stats -> LedgerTab.CATEGORY
+        selectedTab == LedgerTab.CATEGORY -> LedgerTab.DAILY
+        else -> selectedTab
+    }
     val yearMonth by viewModel.yearMonth.collectAsStateWithLifecycle()
     val categoryType by viewModel.categoryType.collectAsStateWithLifecycle()
     val categoryMode by viewModel.categoryMode.collectAsStateWithLifecycle()
@@ -84,21 +99,21 @@ fun LedgerScreen(
                             BookChip(
                                 book = currentBook,
                                 onClick = { choosingBook = true },
-                                modifier = Modifier.padding(start = 8.dp),
+                                modifier = Modifier.padding(start = Spacing.s),
                             )
                         }
                         PeriodSelector(
-                        // 한 해를 통째로 보는 중이면 제목도 연도만 쓴다. 화살표 보폭과 같은 기준이다.
-                        label = when {
-                            viewModel.isRangeView(tab, categoryMode) -> categoryPeriod.label
-                            viewModel.isYearView(tab, categoryMode) -> "${yearMonth.year}년"
-                            else -> "${yearMonth.year}년 ${yearMonth.monthValue}월"
-                        },
-                        // "2025.12.15 ~ 2026.1.14"는 큰 글씨로는 검색·메뉴 버튼까지 밀고 들어간다.
-                        compact = viewModel.isRangeView(tab, categoryMode),
-                        onPrevious = viewModel::showPrevious,
-                        onNext = viewModel::showNext,
-                    )
+                            // 한 해를 통째로 보는 중이면 제목도 연도만 쓴다. 화살표 보폭과 같은 기준이다.
+                            label = when {
+                                viewModel.isRangeView(tab, categoryMode) -> categoryPeriod.label
+                                viewModel.isYearView(tab, categoryMode) -> "${yearMonth.year}년"
+                                else -> "${yearMonth.year}년 ${yearMonth.monthValue}월"
+                            },
+                            // "2025.12.15 ~ 2026.1.14"는 큰 글씨로는 검색 버튼까지 밀고 들어간다.
+                            compact = viewModel.isRangeView(tab, categoryMode),
+                            onPrevious = viewModel::showPrevious,
+                            onNext = viewModel::showNext,
+                        )
                     }
                 },
                 actions = {
@@ -106,14 +121,6 @@ fun LedgerScreen(
                     IconButton(onClick = onOpenSearch) {
                         Icon(Icons.Default.Search, contentDescription = "검색")
                     }
-                    OverflowMenu(
-                        onManageCategories = onManageCategories,
-                        onManageAccounts = onManageAccounts,
-                        onOpenBackup = onOpenBackup,
-                        onOpenRecurring = onOpenRecurring,
-                        onOpenBudget = onOpenBudget,
-                        onManageBooks = onManageBooks,
-                    )
                 },
             )
         },
@@ -128,13 +135,15 @@ fun LedgerScreen(
                 .padding(innerPadding)
                 .fillMaxSize(),
         ) {
-            TabRow(selectedTabIndex = tab.ordinal) {
-                LedgerTab.entries.forEach { entry ->
-                    Tab(
-                        selected = entry == tab,
-                        onClick = { viewModel.selectTab(entry) },
-                        text = { Text(entry.label) },
-                    )
+            if (!stats) {
+                PrimaryTabRow(selectedTabIndex = HistoryTabs.indexOf(tab).coerceAtLeast(0)) {
+                    HistoryTabs.forEach { entry ->
+                        Tab(
+                            selected = entry == tab,
+                            onClick = { viewModel.selectTab(entry) },
+                            text = { Text(entry.label) },
+                        )
+                    }
                 }
             }
 
@@ -143,6 +152,7 @@ fun LedgerScreen(
                     viewModel = viewModel,
                     onRequestDelete = { pendingDeleteId = it },
                     onOpenTransaction = onOpenTransaction,
+                    onAddTransaction = onAddTransaction,
                 )
 
                 LedgerTab.MONTHLY -> MonthlyTab(viewModel = viewModel)
@@ -183,71 +193,10 @@ fun LedgerScreen(
     }
 }
 
-/** 설정거리가 관리 화면 몇 개뿐이라 설정 화면을 따로 두지 않고 여기에 단다. */
-@Composable
-private fun OverflowMenu(
-    onManageCategories: () -> Unit,
-    onManageAccounts: () -> Unit,
-    onOpenBackup: () -> Unit,
-    onOpenRecurring: () -> Unit,
-    onOpenBudget: () -> Unit,
-    onManageBooks: () -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    IconButton(onClick = { expanded = true }) {
-        Icon(Icons.Default.MoreVert, contentDescription = "메뉴")
-    }
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = { expanded = false },
-    ) {
-        DropdownMenuItem(
-            text = { Text("카테고리 관리") },
-            onClick = {
-                expanded = false
-                onManageCategories()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("자산 관리") },
-            onClick = {
-                expanded = false
-                onManageAccounts()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("예산") },
-            onClick = {
-                expanded = false
-                onOpenBudget()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("고정 지출") },
-            onClick = {
-                expanded = false
-                onOpenRecurring()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("백업 / 내보내기") },
-            onClick = {
-                expanded = false
-                onOpenBackup()
-            },
-        )
-        // 맨 아래에 둔다. 가계부를 한 권만 쓰면 여기서 두 번째를 만든다.
-        DropdownMenuItem(
-            text = { Text("가계부 관리") },
-            onClick = {
-                expanded = false
-                onManageBooks()
-            },
-        )
-    }
-}
-
+/**
+ * 기간 제목과 앞뒤 화살표. 기간이 바뀌면 누른 방향으로 제목이 밀려 나간다.
+ * 어느 쪽으로 움직였는지 눈으로 따라갈 수 있어, 화살표를 잘못 눌렀을 때 바로 알아챈다.
+ */
 @Composable
 private fun PeriodSelector(
     label: String,
@@ -255,16 +204,26 @@ private fun PeriodSelector(
     onNext: () -> Unit,
     compact: Boolean = false,
 ) {
+    var direction by remember { mutableIntStateOf(1) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onPrevious) {
+        IconButton(onClick = { direction = -1; onPrevious() }) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "이전")
         }
-        Text(
-            text = label,
-            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-        )
-        IconButton(onClick = onNext) {
+        AnimatedContent(
+            targetState = label,
+            transitionSpec = {
+                (slideInHorizontally { it / 3 * direction } + fadeIn()) togetherWith
+                    (slideOutHorizontally { -it / 3 * direction } + fadeOut())
+            },
+            label = "period",
+        ) { text ->
+            Text(
+                text = text,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+            )
+        }
+        IconButton(onClick = { direction = 1; onNext() }) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "다음")
         }
     }
