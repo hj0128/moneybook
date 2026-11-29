@@ -186,12 +186,6 @@ fun AccountManagerScreen(
             val parent = openParent
             val draft = reorderDraft
             if (draft != null) {
-                Text(
-                    text = "오른쪽 손잡이를 끌어 순서를 바꾸세요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
                 ReorderableList(
                     items = draft,
                     keyOf = { it.id },
@@ -444,7 +438,7 @@ private fun EmptyChildren(parentName: String) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "$parentName 안에 하위 자산이 없습니다.\n오른쪽 아래 + 버튼으로 추가해 보세요.",
+            text = "$parentName 안에 하위 자산이 없습니다.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -568,15 +562,8 @@ private fun AccountEditDialog(
                     value = initialBalanceText,
                     onValueChange = { input -> initialBalanceText = input.filter { it.isDigit() } },
                     label = { Text("시작 잔액") },
-                    supportingText = {
-                        Text(
-                            if (existing == null) {
-                                "비워두면 0원으로 시작합니다."
-                            } else {
-                                "지금 잔액 ${existing.balance.formatWon()} 은 거래에서 계산된 값입니다."
-                            }
-                        )
-                    },
+                    // 고칠 때만 적는다. 시작 잔액과 지금 잔액이 다른 까닭은 쓰는 사람이 바로 알기 어렵다.
+                    supportingText = existing?.let { { Text("지금 잔액 ${it.balance.formatWon()} 은 거래에서 계산된 값입니다.") } },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
@@ -601,14 +588,6 @@ private fun AccountEditDialog(
                         value = limitText,
                         onValueChange = { input -> limitText = input.filter { it.isDigit() } },
                         label = { Text("한도 금액") },
-                        supportingText = {
-                            Text(
-                                when (limitPeriod) {
-                                    PeriodUnit.YEAR -> "매년 1월 1일에 0부터 다시 셉니다."
-                                    else -> "매월 1일에 0부터 다시 셉니다."
-                                }
-                            )
-                        },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
@@ -640,22 +619,24 @@ private fun AccountEditDialog(
                             prefix = { Text("매월 ") },
                             suffix = { Text("일") },
                             isError = startDay == null,
-                            supportingText = {
-                                Text(
-                                    if (startDay == null) {
-                                        "1부터 31 사이로 적어 주세요."
-                                    } else if (shownStartDay == 1) {
-                                        "1일부터 말일까지 셉니다."
-                                    } else {
-                                        "${shownStartDay}일부터 다음 달 ${shownStartDay - 1}일까지 셉니다. " +
-                                            "그날이 없는 달은 마지막 날부터 셉니다."
+                            // 1일이면 달력 그대로라 적을 것이 없다. 다른 날이면 언제까지인지가 바로 안 보인다.
+                            supportingText = when {
+                                startDay == null -> { { Text("1부터 31 사이로 적어 주세요.") } }
+                                shownStartDay == 1 -> null
+                                else -> {
+                                    {
+                                        Text(
+                                            "${shownStartDay}일부터 다음 달 ${shownStartDay - 1}일까지 셉니다. " +
+                                                "그날이 없는 달은 마지막 날부터 셉니다."
+                                        )
                                     }
-                                )
+                                }
                             },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        Spacer(Modifier.height(4.dp))
                     }
                     performanceTexts.forEachIndexed { index, text ->
                         val isLast = index == performanceTexts.lastIndex
@@ -688,20 +669,6 @@ private fun AccountEditDialog(
                             onValueChange = { input -> benefitTexts[index] = input.replace('\n', ' ').take(MaxBenefitLength) },
                             label = { Text(if (performanceTexts.size == 1) "혜택 (선택)" else "${index + 1}단계 혜택 (선택)") },
                             placeholder = { Text("예: 통신비 1만원 할인") },
-                            // 실적 칸 전체에 대한 안내라 단계 묶음의 맨 끝에 둔다. 금액과 혜택 사이에 끼면 둘이 떨어져 보인다.
-                            supportingText = if (isLast) {
-                                {
-                                    Text(
-                                        when (performancePeriod) {
-                                            PeriodUnit.YEAR -> "매년 1월 1일에 0부터 다시 셉니다. 작년 실적도 함께 보여 줍니다."
-                                            // 언제부터 세는지는 바로 위 시작일 칸이 말한다. 같은 말을 두 번 하지 않는다.
-                                            else -> "지난달 실적도 함께 보여 줍니다."
-                                        }
-                                    )
-                                }
-                            } else {
-                                null
-                            },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -796,12 +763,12 @@ private fun ExclusionRow(summary: String, onClick: () -> Unit) {
     }
 }
 
-/** 고른 카테고리 이름을 목록 순서대로. 아무것도 없으면 무엇을 세는지 적어 둔다. */
+/** 고른 카테고리 이름을 목록 순서대로. */
 private fun exclusionSummary(excluded: Set<Long>, nodes: List<CategoryNode>): String {
     val names = nodes.flatMap { listOf(it.category) + it.children }
         .filter { it.id in excluded }
         .map { it.name }
-    return if (names.isEmpty()) "없음 · 이 카드로 쓴 지출을 모두 셉니다" else names.joinToString(", ")
+    return if (names.isEmpty()) "없음" else names.joinToString(", ")
 }
 
 /**
@@ -827,12 +794,6 @@ private fun ExclusionPickerDialog(
                     .heightIn(max = 440.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                Text(
-                    text = "카드사가 실적으로 쳐 주지 않는 결제(공과금, 상품권 등)를 고르세요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
                 nodes.forEach { node ->
                     val parentChecked = node.category.id in selected
                     ExclusionCheckRow(

@@ -146,11 +146,8 @@ fun SearchScreen(
                 onOpen = { focusManager.clearFocus() },
             )
             when {
-                !state.searched -> SearchMessage(
-                    "거래처, 메모, 카테고리, 결제수단, 금액으로 모든 기간의 내역을 찾습니다.\n" +
-                        "띄어 쓰면 모두 들어간 것만 찾습니다. (예: 스타벅스 카드)\n\n" +
-                        "검색어 없이 위의 기간·카테고리·금액만 골라도 찾습니다."
-                )
+                // 무엇으로 찾는지는 검색창 안내 글이 이미 말한다.
+                !state.searched -> Unit
 
                 state.groups.isEmpty() -> SearchMessage(
                     if (query.isBlank()) "고른 조건에 맞는 내역이 없습니다."

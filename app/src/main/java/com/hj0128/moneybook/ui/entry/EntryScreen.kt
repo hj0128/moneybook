@@ -316,7 +316,6 @@ fun EntryScreen(
                             } else {
                                 PerformanceExcludeRow(
                                     checked = state.excludedFromPerformance,
-                                    recurring = state.savesRecurring,
                                     onCheckedChange = viewModel::setExcludedFromPerformance,
                                 )
                             }
@@ -626,7 +625,7 @@ private fun PickerRow(
  * 결제수단 바로 아래에 둔다. 실적은 그 카드의 이야기라 카드를 고른 자리 옆에 있어야 무엇을 빼는지 읽힌다.
  */
 @Composable
-private fun PerformanceExcludeRow(checked: Boolean, recurring: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun PerformanceExcludeRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -635,16 +634,7 @@ private fun PerformanceExcludeRow(checked: Boolean, recurring: Boolean, onChecke
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("실적에서 빼기", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                // 고정 지출이면 지금 저장하는 것이 내역이 아니라 앞으로 넣을 규칙이다.
-                text = if (recurring) "앞으로 넣을 내역마다 실적에서 뺍니다(관리비·통신비 등)"
-                else "카드사가 실적으로 쳐 주지 않는 결제(상품권 등)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text("실적에서 빼기", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = null)
     }
 }

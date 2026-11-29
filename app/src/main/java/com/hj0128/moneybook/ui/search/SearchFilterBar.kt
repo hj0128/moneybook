@@ -401,12 +401,7 @@ private fun AmountFilterSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(bottom = 24.dp)) {
             SheetTitle("금액", onClear = current?.let { { onApply(null) } })
-            Text(
-                text = "한쪽만 적어도 됩니다. 최소만 적으면 그 이상, 최대만 적으면 그 이하.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
-            )
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -488,12 +483,6 @@ private fun PeriodFilterSheet(
                     }) { Text(preset.label) }
                 }
             }
-            Text(
-                text = "달을 누를 때마다 켜고 끕니다. 여러 달을 고를 수 있습니다.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, top = 8.dp),
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

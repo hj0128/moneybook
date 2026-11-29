@@ -113,8 +113,7 @@ fun BackupScreen(
             ) {
                 BackupSection(
                     title = "백업",
-                    description = "카테고리·자산·한도·나눈 결제까지 앱 데이터 전체를 파일 하나로 저장합니다. " +
-                        "구글 드라이브나 PC처럼 이 폰 밖에 옮겨 두세요.",
+                    description = "앱 데이터 전체를 파일 하나로 저장합니다. 이 폰 밖에 옮겨 두세요.",
                     status = lastBackupAt?.let { "마지막 백업: ${it.toLocalDate().formatFull()}" }
                         ?: "아직 백업한 적이 없습니다.",
                     statusIsWarning = lastBackupAt == null,
@@ -128,8 +127,7 @@ fun BackupScreen(
 
                 BackupSection(
                     title = "복원",
-                    description = "백업 파일로 되돌립니다. 지금 앱에 있는 데이터는 모두 백업 파일 내용으로 바뀌고, " +
-                        "복원이 끝나면 앱이 다시 켜집니다.",
+                    description = "지금 앱의 데이터가 모두 백업 파일 내용으로 바뀝니다.",
                 ) {
                     OutlinedButton(
                         onClick = { restoreLauncher.launch(arrayOf("*/*")) },
@@ -140,8 +138,7 @@ fun BackupScreen(
 
                 BackupSection(
                     title = "엑셀로 내보내기",
-                    description = "모든 내역을 CSV 파일로 저장합니다. 엑셀이나 구글 시트에서 열어 볼 수 있습니다. " +
-                        "보기용이라 이 파일로는 복원할 수 없습니다.",
+                    description = "모든 내역을 CSV 파일로 저장합니다. 보기용이라 복원에는 쓸 수 없습니다.",
                 ) {
                     OutlinedButton(
                         onClick = { csvLauncher.launch("가계부-${LocalDate.now()}.csv") },

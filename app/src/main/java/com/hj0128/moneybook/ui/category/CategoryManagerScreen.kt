@@ -172,7 +172,6 @@ fun CategoryManagerScreen(
             val parent = openParent
             val draft = reorderDraft
             if (draft != null) {
-                ReorderHint()
                 ReorderableList(
                     items = draft,
                     keyOf = { it.id },
@@ -392,23 +391,13 @@ private fun ReorderRow(category: CategoryEntity) {
 }
 
 @Composable
-private fun ReorderHint() {
-    Text(
-        text = "오른쪽 손잡이를 끌어 순서를 바꾸세요.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-    )
-}
-
-@Composable
 private fun EmptyChildren(parentName: String) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "$parentName 안에 소분류가 없습니다.\n오른쪽 아래 + 버튼으로 추가해 보세요.",
+            text = "$parentName 안에 소분류가 없습니다.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

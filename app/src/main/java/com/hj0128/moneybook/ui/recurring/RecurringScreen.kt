@@ -125,8 +125,7 @@ private fun EmptyRecurring(modifier: Modifier = Modifier) {
         Text("등록된 고정 지출이 없습니다.", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "월세, 통신비, 자동차보험처럼 정해진 날마다 나가는 돈을 등록해 두면 그날 자동으로 내역에 들어갑니다. " +
-                "매주·매월·매년 중에 고를 수 있고, 월급이나 적금 이체도 됩니다.",
+            text = "월세, 통신비처럼 정해진 날마다 나가는 돈을 등록하면 그날 자동으로 들어갑니다.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

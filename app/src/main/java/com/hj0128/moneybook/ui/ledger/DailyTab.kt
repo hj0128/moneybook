@@ -45,7 +45,7 @@ fun DailyTab(
         SummaryCard(summary = state.summary)
 
         if (!state.hasAnyInMonth) {
-            EmptyPlaceholder("이 달의 내역이 없습니다.\n오른쪽 아래 + 버튼으로 추가해 보세요.")
+            EmptyPlaceholder("이 달의 내역이 없습니다.")
         } else {
             // return@Column 으로 일찍 빠져나가면 안 된다. 첫 화면(빈 상태)에서 빠져나간 뒤
             // 데이터가 들어와 다시 그릴 때 아래 줄이 제대로 구성되지 않는다.
