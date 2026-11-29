@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -45,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.component.SheetTitle
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.MainActivity
 import com.hj0128.moneybook.MoneyBookApp
 import com.hj0128.moneybook.data.book.LedgerBook
@@ -84,13 +85,13 @@ fun Activity.reopenForBook() {
 fun BookChip(book: LedgerBook, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .clickable(onClickLabel = "가계부 바꾸기", onClick = onClick)
-            .padding(start = 4.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = Spacing.xs, end = Spacing.xxs, top = Spacing.xxs, bottom = Spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BookDot(book.colorArgb, size = 8)
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(Spacing.s))
         Text(
             text = book.name,
             style = MaterialTheme.typography.labelLarge,
@@ -145,12 +146,7 @@ fun LedgerBookSheet(
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text(
-            text = "가계부",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-        )
+        SheetTitle("가계부")
         books.forEach { book ->
             val current = book.id == viewModel.currentBookId
             ListItem(
@@ -168,7 +164,7 @@ fun LedgerBookSheet(
                 },
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Spacing.l))
     }
 }
 
@@ -208,12 +204,12 @@ fun BookDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.s))
                 Text(
                     text = "색상",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = Spacing.s),
                 )
                 PaletteGrid(selected = color, onSelect = { color = it })
             }

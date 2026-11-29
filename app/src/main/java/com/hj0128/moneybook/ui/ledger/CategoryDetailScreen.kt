@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.CategoryTotal
 import com.hj0128.moneybook.data.model.TransactionType
@@ -139,7 +140,7 @@ fun CategoryDetailScreen(
                                         .clip(CircleShape)
                                         .background(Color(argb)),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(Spacing.s))
                             }
                             Text(
                                 text = state.categoryName,
@@ -209,7 +210,7 @@ fun CategoryDetailScreen(
             } else {
                 // 요약·소분류·추이도 목록과 함께 스크롤한다. 한 해를 보면 위에 쌓이는 게 많아서
                 // 고정해 두면 정작 내역 칸이 몇 줄 안 남는다.
-                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                     item(key = "summary") {
                         CategoryDetailHeader(state)
                     }
@@ -219,7 +220,7 @@ fun CategoryDetailScreen(
                         item(key = "limit") {
                             LimitGauge(
                                 account = account,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                             )
                         }
                     }
@@ -227,12 +228,12 @@ fun CategoryDetailScreen(
                         item(key = "performance") {
                             PerformanceGauge(
                                 account = account,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                             )
                         }
                     }
                     items(state.childGauges, key = { "gauge-${it.id}" }) { child ->
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
@@ -240,15 +241,15 @@ fun CategoryDetailScreen(
                                         .clip(CircleShape)
                                         .background(Color(child.colorArgb)),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(Spacing.s))
                                 Text(
                                     text = child.name,
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(Spacing.s))
                             LimitGauge(account = child)
-                            if (child.hasLimit && child.hasPerformance) Spacer(Modifier.height(10.dp))
+                            if (child.hasLimit && child.hasPerformance) Spacer(Modifier.height(Spacing.m))
                             PerformanceGauge(account = child)
                         }
                     }
@@ -262,7 +263,7 @@ fun CategoryDetailScreen(
                                 limit = budget,
                                 color = state.categoryColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
                                 accessibilityName = state.categoryName,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                             )
                         }
                     }
@@ -356,15 +357,15 @@ private fun CategoryDetailHeader(state: CategoryDetailUiState) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
+                .padding(vertical = Spacing.l),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             HeaderItem("합계", state.total.formatWon(), totalColor)
@@ -399,7 +400,7 @@ private fun TrendChart(state: CategoryDetailUiState, child: CategoryTotal?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -418,11 +419,10 @@ private fun TrendChart(state: CategoryDetailUiState, child: CategoryTotal?) {
                 Text(
                     text = if (bar.isFuture) "-" else bar.amount.formatWon(),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Spacing.m))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -445,14 +445,14 @@ private fun TrendChart(state: CategoryDetailUiState, child: CategoryTotal?) {
                     Box(
                         modifier = Modifier
                             // 주별은 칸이 넓어 막대가 뭉툭해진다. 폭을 줄여 달별 막대와 비슷한 굵기로 둔다.
-                            .padding(horizontal = if (bars.size > 6) 4.dp else 16.dp)
+                            .padding(horizontal = if (bars.size > 6) Spacing.xs else Spacing.l)
                             .fillMaxWidth()
                             // 0원인 칸도 바닥에 얇게 남긴다. 아예 비면 그 칸이 빠진 줄 안다.
                             .height(TrendBarMaxHeight * fraction.coerceIn(0f, 1f) + 2.dp)
                             .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
                             .background(
                                 when {
-                                    bar.isFuture -> MaterialTheme.colorScheme.surfaceVariant
+                                    bar.isFuture -> MaterialTheme.colorScheme.surfaceContainerHighest
                                     selected -> barColor
                                     // 고르지 않은 칸은 옅게. 고른 칸이 어느 것인지 색으로 바로 보인다.
                                     else -> barColor.copy(alpha = 0.35f)
@@ -462,7 +462,7 @@ private fun TrendChart(state: CategoryDetailUiState, child: CategoryTotal?) {
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Spacing.xs))
         Row(modifier = Modifier.fillMaxWidth()) {
             bars.forEachIndexed { index, bar ->
                 val selected = index == selectedIndex
@@ -510,8 +510,7 @@ private fun DetailPeriodBar(
         Text(
             text = label,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = Spacing.s),
         )
         IconButton(onClick = onNext, enabled = enabled) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "다음")
@@ -530,21 +529,21 @@ private fun ChildBreakdown(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = Spacing.s, vertical = Spacing.xs),
     ) {
         Text(
             text = state.breakdownLabel,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = Spacing.s),
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Spacing.s))
         state.childTotals.forEach { child ->
             val selected = child.categoryId == selectedId
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(MaterialTheme.shapes.small)
                     .then(
                         if (selected) {
                             Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
@@ -556,7 +555,7 @@ private fun ChildBreakdown(
                         enabled = selectable,
                         onClickLabel = "${child.name} 추이 보기",
                     ) { onSelect(child.categoryId) }
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .padding(horizontal = Spacing.s, vertical = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -565,14 +564,14 @@ private fun ChildBreakdown(
                         .clip(CircleShape)
                         .background(Color(child.colorArgb)),
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Spacing.m))
                 Text(
                     text = child.name,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(Spacing.s))
                 Text(
                     text = "${child.entryCount}건",
                     style = MaterialTheme.typography.bodySmall,
@@ -584,7 +583,7 @@ private fun ChildBreakdown(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Spacing.m))
                 Text(
                     text = child.total.formatWon(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -625,7 +624,7 @@ private fun AssignCategoryDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onSelect(item.category.id) }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = Spacing.m),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
@@ -634,7 +633,7 @@ private fun AssignCategoryDialog(
                                     .clip(CircleShape)
                                     .background(Color(item.category.colorArgb)),
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(Spacing.m))
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -681,7 +680,7 @@ private fun AssignAccountDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onSelect(item.account.id) }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = Spacing.m),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
@@ -690,7 +689,7 @@ private fun AssignAccountDialog(
                                     .clip(CircleShape)
                                     .background(Color(item.account.colorArgb)),
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(Spacing.m))
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -715,11 +714,10 @@ private fun HeaderItem(label: String, value: String, color: Color) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Spacing.xs))
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
             color = color,
         )
     }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.SwapVert
@@ -50,6 +49,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.CategorySortOrder
 import com.hj0128.moneybook.data.model.CategoryTotal
@@ -102,7 +103,7 @@ fun CategoryTab(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                .padding(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = Spacing.xs),
         ) {
             breakdownBases.forEachIndexed { index, basis ->
                 SegmentedButton(
@@ -118,7 +119,7 @@ fun CategoryTab(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                .padding(start = Spacing.l, end = Spacing.l, top = Spacing.xs, bottom = Spacing.s),
         ) {
             breakdownTypes.forEachIndexed { index, type ->
                 SegmentedButton(
@@ -134,7 +135,7 @@ fun CategoryTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = Spacing.l, vertical = Spacing.xs),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -146,7 +147,6 @@ fun CategoryTab(
             Text(
                 text = state.sum.formatWon(),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
                 color = when (state.type) {
                     TransactionType.INCOME -> ledgerColors.income
                     else -> ledgerColors.expense
@@ -157,7 +157,7 @@ fun CategoryTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp),
+                .padding(start = Spacing.l, end = Spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PeriodModeSelector(
@@ -191,7 +191,7 @@ fun CategoryTab(
         if (state.isEmpty) {
             EmptyPlaceholder("${state.period.thisLabel}에는 ${state.type.label} 내역이 없습니다.")
         } else {
-            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
                 if (state.showsBudget) {
                     item(key = "budget") {
                         BudgetCard(state = state, onClick = onOpenBudget)
@@ -236,7 +236,7 @@ private fun PeriodModeSelector(
     selected: PeriodMode,
     onSelect: (PeriodMode) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         PeriodMode.entries.forEach { mode ->
             FilterChip(
                 selected = mode == selected,
@@ -273,7 +273,7 @@ private fun SortSelector(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(Spacing.xs))
             Text(text = selected.label, style = MaterialTheme.typography.labelLarge)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -312,7 +312,7 @@ private fun UncategorizedRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "미분류 내역 정리", onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -321,13 +321,13 @@ private fun UncategorizedRow(
                     .clip(CircleShape)
                     .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Spacing.m))
             Text(
                 text = "미분류",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(Spacing.s))
             Text(
                 text = "${total.entryCount}건",
                 style = MaterialTheme.typography.bodySmall,
@@ -339,11 +339,10 @@ private fun UncategorizedRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Spacing.m))
             Text(
                 text = total.total.formatWon(),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.moneyRow,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Icon(
@@ -353,20 +352,20 @@ private fun UncategorizedRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Spacing.s))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
             if (ratio > 0f) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(ratio.coerceIn(0f, 1f))
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(MaterialTheme.shapes.extraSmall)
                         .background(MaterialTheme.colorScheme.outline),
                 )
             }
@@ -391,7 +390,7 @@ private fun LimitNote(account: AccountBalance) {
         style = MaterialTheme.typography.bodySmall,
         // 넘겼을 때만 지출 색. 평소에는 보조 글씨라 눈에 띄지 않아야 한다.
         color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, top = 2.dp),
+        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs),
     )
 }
 
@@ -409,7 +408,7 @@ private fun PerformanceNote(account: AccountBalance) {
         text = "$now · $prev",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, top = 2.dp),
+        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs),
     )
 }
 
@@ -423,10 +422,10 @@ private fun BudgetCard(state: CategoryUiState, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = Spacing.l, vertical = Spacing.s)
             .clip(CardDefaults.shape)
             .clickable(onClickLabel = "예산 보기", onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         UsageGauge(
             // 기간은 화면 위에 이미 적혀 있다. "11월 예산"처럼 되풀이하지 않는다.
@@ -438,7 +437,7 @@ private fun BudgetCard(state: CategoryUiState, onClick: () -> Unit) {
             accessibilityName = state.period.shortLabel,
             // 카드 바탕과 막대 바탕이 같은 색이면 막대 길이를 가늠할 수 없다.
             trackColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(Spacing.l),
         )
     }
 }
@@ -456,7 +455,7 @@ private fun BudgetNote(spent: Long, budget: Long) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, top = 2.dp),
+        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs),
     )
 }
 
@@ -473,7 +472,7 @@ private fun CategoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "${item.name} 내역 보기", onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -482,12 +481,12 @@ private fun CategoryRow(
                     .clip(CircleShape)
                     .background(color),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Spacing.m))
             Text(
                 text = item.name,
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(Spacing.s))
             Text(
                 text = "${item.entryCount}건",
                 style = MaterialTheme.typography.bodySmall,
@@ -499,11 +498,10 @@ private fun CategoryRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Spacing.m))
             Text(
                 text = item.total.formatWon(),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.moneyRow,
             )
             // 눌러서 들어갈 수 있다는 표시. 없으면 합계만 보여주는 목록으로 읽힌다.
             Icon(
@@ -518,21 +516,21 @@ private fun CategoryRow(
             PerformanceNote(it)
         }
         budget?.let { BudgetNote(spent = item.total, budget = it) }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Spacing.s))
         // 비중 막대는 카테고리 색을 그대로 쓴다. 목록의 색 점과 같은 색이라 눈으로 잇기 쉽다.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
             if (ratio > 0f) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(ratio.coerceIn(0f, 1f))
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(MaterialTheme.shapes.extraSmall)
                         .background(color),
                 )
             }

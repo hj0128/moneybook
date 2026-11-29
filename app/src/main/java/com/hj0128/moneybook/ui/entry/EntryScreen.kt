@@ -89,6 +89,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.SheetTitle
+import com.hj0128.moneybook.ui.designsystem.theme.moneyDisplay
+import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
+import com.hj0128.moneybook.ui.designsystem.component.ConfirmDialog
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.ui.book.currentBookNameIfMany
 import com.hj0128.moneybook.ui.designsystem.component.limitSummary
 import com.hj0128.moneybook.ui.designsystem.component.performanceSummary
@@ -225,7 +230,7 @@ fun EntryScreen(
                     // 메모를 적다가 금액을 누르면 시스템 키보드는 내려가야 한다.
                     onClick = { focusManager.clearFocus(); viewModel.showKeypad() },
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.s))
 
                 // 줄들을 카드 하나로 묶는다. 화면 끝까지 그어진 실선은 값과 라벨을
                 // 나누는 게 아니라 화면을 잘라 보이게 해서, 입력 칸이 여러 덩어리로 읽힌다.
@@ -342,7 +347,7 @@ fun EntryScreen(
 
                 if (!state.isTransfer && !state.savesRecurring) {
                     if (state.isSplit) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(Spacing.l))
                         SplitSection(
                             state = state,
                             onPickCategory = { index ->
@@ -372,13 +377,13 @@ fun EntryScreen(
                         // 여러 수단으로 나눠 냈을 때(체크카드 + 현금) 쓴다.
                         TextButton(
                             onClick = { focusManager.clearFocus(); viewModel.startSplit() },
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.s),
                         ) {
                             Text("나눠서 입력 (카테고리·결제수단별)")
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.l))
             }
 
             // 키패드는 금액을 누를 때만. 저장은 키패드와 무관하게 항상 손에 닿아야 한다.
@@ -431,32 +436,21 @@ fun EntryScreen(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = {
-                Text(
-                    when {
-                        state.isEditingRecurring -> "고정 지출을 그만둘까요?"
-                        state.editingSplit -> "나눈 결제 전체를 삭제할까요?"
-                        else -> "이 내역을 삭제할까요?"
-                    }
-                )
+        ConfirmDialog(
+            title = when {
+                state.isEditingRecurring -> "고정 지출을 그만둘까요?"
+                state.editingSplit -> "나눈 결제 전체를 삭제할까요?"
+                else -> "이 내역을 삭제할까요?"
             },
-            text = {
-                Text(
-                    when {
-                        state.isEditingRecurring -> "다음 달부터 자동으로 들어가지 않습니다. 이미 들어간 내역은 그대로 남습니다."
-                        state.editingSplit -> "나눠 저장한 줄이 모두 삭제됩니다. 되돌릴 수 없습니다."
-                        else -> "삭제하면 되돌릴 수 없습니다."
-                    }
-                )
+            text = when {
+                state.isEditingRecurring -> "다음 달부터 자동으로 들어가지 않습니다. 이미 들어간 내역은 그대로 남습니다."
+                state.editingSplit -> "나눠 저장한 줄이 모두 삭제됩니다. 되돌릴 수 없습니다."
+                else -> "삭제하면 되돌릴 수 없습니다."
             },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; viewModel.delete() }) { Text("삭제") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("취소") }
-            },
+            confirmLabel = if (state.isEditingRecurring) "그만두기" else "삭제",
+            destructive = true,
+            onConfirm = { confirmDelete = false; viewModel.delete() },
+            onDismiss = { confirmDelete = false },
         )
     }
 
@@ -481,7 +475,7 @@ private fun TypeSelector(
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
     ) {
         entryTypes.forEachIndexed { index, type ->
             SegmentedButton(
@@ -515,19 +509,19 @@ private fun AmountDisplay(state: EntryUiState, onClick: () -> Unit) {
         color = color.copy(alpha = 0.08f),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
     ) {
         Column(
             modifier = Modifier
                 .clickable(onClickLabel = "금액 입력", onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = Spacing.xl, vertical = Spacing.l),
         ) {
             Text(
                 text = "${state.type.label} 금액",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.s))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -535,16 +529,15 @@ private fun AmountDisplay(state: EntryUiState, onClick: () -> Unit) {
             ) {
                 Text(
                     text = state.amount.formatAmount(),
-                    fontSize = 38.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.moneyDisplay,
                     color = if (state.amount == 0L) MaterialTheme.colorScheme.outline else color,
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(Spacing.xs))
                 Text(
                     text = "원",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 5.dp),
+                    modifier = Modifier.padding(bottom = Spacing.xs),
                 )
             }
         }
@@ -559,7 +552,7 @@ private fun RowCard(content: @Composable ColumnScope.() -> Unit) {
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Spacing.l)
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -593,7 +586,7 @@ private fun PickerRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "$label 선택", onClick = onClick)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Spacing.l)
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -606,7 +599,7 @@ private fun PickerRow(
                     .clip(CircleShape)
                     .background(Color(argb)),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.s))
         }
         Text(
             text = value ?: "선택",
@@ -636,7 +629,7 @@ private fun PerformanceExcludeRow(checked: Boolean, onCheckedChange: (Boolean) -
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Spacing.l)
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -657,7 +650,7 @@ private fun RefundRow(target: String, checked: Boolean, onCheckedChange: (Boolea
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Spacing.l)
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -764,7 +757,7 @@ private fun RepeatHint(state: EntryUiState) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.s),
     )
 }
 
@@ -774,7 +767,7 @@ private fun RecurringNotice(label: String, onOpen: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 8.dp, top = 4.dp),
+            .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -783,7 +776,7 @@ private fun RecurringNotice(label: String, onOpen: () -> Unit) {
             modifier = Modifier.size(16.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(Spacing.s))
         Text(
             text = "$label 고정 지출로 들어간 내역입니다. 여기서 고치면 이 내역만 바뀝니다.",
             style = MaterialTheme.typography.bodySmall,
@@ -798,8 +791,8 @@ private fun RecurringNotice(label: String, onOpen: () -> Unit) {
 @Composable
 private fun RowDivider() {
     HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        modifier = Modifier.padding(start = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant,
+        modifier = Modifier.padding(start = Spacing.l),
     )
 }
 
@@ -839,7 +832,7 @@ private fun InputRow(
                 focusRequester.requestFocus()
                 keyboard?.show()
             }
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Spacing.l)
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -883,7 +876,7 @@ private fun InputRow(
             )
         }
         // 고르는 줄의 화살표만큼 자리를 비워 값 끝이 세로로 맞는다.
-        Spacer(Modifier.width(20.dp))
+        Spacer(Modifier.width(Spacing.xl))
     }
     if (divider) RowDivider()
 }
@@ -900,14 +893,8 @@ private fun PickerSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         // 내용은 좌우 여백 없이 넘긴다. 줄을 누르는 자리(물결)가 시트 끝까지 닿아야 줄 전체가 버튼으로 읽힌다.
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-            Spacer(Modifier.height(8.dp))
+        Column(modifier = Modifier.padding(bottom = Spacing.xl)) {
+            SheetTitle(title)
             content()
         }
     }
@@ -947,21 +934,15 @@ private fun CategoryPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
-            Text(
-                text = "카테고리 선택",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-            Spacer(Modifier.height(12.dp))
+        Column(modifier = Modifier.padding(bottom = Spacing.xl)) {
+            SheetTitle("카테고리 선택")
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(modifier = Modifier.height(CategoryPaneHeight)) {
                 Column(
                     modifier = Modifier
                         .width(ParentPaneWidth)
                         .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     nodes.forEach { node ->
@@ -980,7 +961,7 @@ private fun CategoryPickerSheet(
                         .weight(1f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = Spacing.s),
                 ) {
                     focused?.children?.forEach { category ->
                         CategoryOption(
@@ -1021,7 +1002,7 @@ private fun ParentItem(
                 onClick = onClick,
             )
             .heightIn(min = 52.dp)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1030,7 +1011,7 @@ private fun ParentItem(
                 .clip(CircleShape)
                 .background(Color(node.category.colorArgb)),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(Spacing.m))
         Text(
             text = node.category.name,
             style = MaterialTheme.typography.bodyLarge,
@@ -1071,12 +1052,12 @@ private fun CategoryOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .padding(horizontal = Spacing.m, vertical = Spacing.xxs)
             .clip(MaterialTheme.shapes.medium)
             .background(if (selected) color.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(onClick = onClick)
             .heightIn(min = 52.dp)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1085,7 +1066,7 @@ private fun CategoryOption(
                 .clip(CircleShape)
                 .background(color),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         Text(
             text = category.name,
             style = MaterialTheme.typography.bodyLarge,
@@ -1161,7 +1142,7 @@ private fun AccountSheetContent(
             modifier = Modifier
                 .width(AccountParentPaneWidth)
                 .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .verticalScroll(rememberScrollState()),
         ) {
             nodes.forEach { node ->
@@ -1182,7 +1163,7 @@ private fun AccountSheetContent(
                 .weight(1f)
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+                .padding(vertical = Spacing.s),
         ) {
             focused?.children?.forEach { account ->
                 AccountOption(
@@ -1227,7 +1208,7 @@ private fun AccountParentItem(
                 onClick = onClick,
             )
             .heightIn(min = 56.dp)
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .padding(horizontal = Spacing.m, vertical = Spacing.s)
             .alpha(if (enabled) 1f else 0.38f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1237,7 +1218,7 @@ private fun AccountParentItem(
                 .clip(CircleShape)
                 .background(Color(account.colorArgb)),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(Spacing.m))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = account.name,
@@ -1295,12 +1276,12 @@ private fun AccountOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .padding(horizontal = Spacing.m, vertical = Spacing.xxs)
             .clip(MaterialTheme.shapes.medium)
             .background(if (selected) color.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick)
             .heightIn(min = 64.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = Spacing.m, vertical = Spacing.s)
             // 이체에서 반대쪽에 이미 고른 자산은 흐리게. 숨기면 목록 순서가 달라져 찾기 어렵다.
             .alpha(if (enabled) 1f else 0.38f),
         verticalAlignment = Alignment.CenterVertically,
@@ -1315,11 +1296,10 @@ private fun AccountOption(
             Text(
                 text = account.name.take(1),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 color = Color.White,
             )
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(Spacing.m))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = account.name,
@@ -1390,13 +1370,12 @@ private fun SplitSection(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 8.dp),
+            .padding(start = Spacing.xl, end = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = "나눠서 입력",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onAdd) { Text("+ 줄 추가") }
@@ -1422,7 +1401,7 @@ private fun SplitSection(
         text = "마지막 줄에는 남은 금액이 자동으로 들어갑니다. 한 줄만 남기면 나누기가 끝납니다.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.s),
     )
 }
 
@@ -1452,7 +1431,7 @@ private fun SplitPartRow(
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    Column(modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp)) {
+    Column(modifier = Modifier.padding(start = Spacing.l, top = Spacing.xs, bottom = Spacing.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 modifier = Modifier
@@ -1471,7 +1450,7 @@ private fun SplitPartRow(
                                 ?: MaterialTheme.colorScheme.outlineVariant
                         ),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(Spacing.s))
                 Text(
                     text = category?.label ?: "카테고리 선택",
                     style = MaterialTheme.typography.bodyLarge,
@@ -1486,12 +1465,11 @@ private fun SplitPartRow(
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
                     .clickable(enabled = !isRemainder, onClickLabel = "금액 입력", onClick = onEditAmount)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = Spacing.s, vertical = Spacing.xs),
             ) {
                 Text(
                     text = if (!isRemainder && part.amountText.isEmpty()) "금액" else "${amount.formatAmount()}원",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.moneyRow,
                     color = amountColor,
                 )
                 if (isRemainder) {
@@ -1515,7 +1493,7 @@ private fun SplitPartRow(
             modifier = Modifier
                 .clip(MaterialTheme.shapes.small)
                 .clickable(onClickLabel = "결제수단 선택", onClick = onPickAccount)
-                .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 6.dp),
+                .padding(start = Spacing.l, end = Spacing.xs, top = Spacing.xxs, bottom = Spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1546,7 +1524,7 @@ private fun SplitPartRow(
                         role = Role.Switch,
                         onValueChange = onExcludeChange,
                     )
-                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    .padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -1572,7 +1550,7 @@ private fun PartMemoField(
     onValueChange: (String) -> Unit,
     onFocused: () -> Unit,
 ) {
-    Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+    Box(modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s)) {
         if (value.isEmpty()) {
             Text(
                 text = "메모",
@@ -1604,7 +1582,7 @@ private fun SaveBar(onSave: () -> Unit, enabled: Boolean) {
             enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = Spacing.l, vertical = Spacing.s)
                 .heightIn(min = 52.dp),
         ) {
             Text("저장", style = MaterialTheme.typography.titleMedium)
@@ -1626,18 +1604,18 @@ private fun Keypad(
     onClear: () -> Unit,
 ) {
     Surface(tonalElevation = 2.dp) {
-        Column(modifier = Modifier.padding(8.dp)) {
+        Column(modifier = Modifier.padding(Spacing.s)) {
             listOf("123", "456", "789").forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     row.forEach { digit ->
                         KeypadKey(text = digit.toString(), modifier = Modifier.weight(1f)) {
                             onDigit(digit)
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Spacing.xs))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 KeypadKey(text = "000", modifier = Modifier.weight(1f)) { onZeros(3) }
                 KeypadKey(text = "0", modifier = Modifier.weight(1f)) { onDigit('0') }
                 KeypadKey(
@@ -1672,7 +1650,7 @@ private fun KeypadKey(
         contentAlignment = Alignment.Center,
     ) {
         if (text != null) {
-            Text(text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            Text(text, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
         } else {
             Icon(
                 Icons.AutoMirrored.Filled.Backspace,

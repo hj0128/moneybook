@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +44,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.EmptyState
+import com.hj0128.moneybook.ui.designsystem.component.ListDivider
+import com.hj0128.moneybook.ui.designsystem.component.MoneyText
+import com.hj0128.moneybook.ui.designsystem.component.SectionLabel
+import com.hj0128.moneybook.ui.designsystem.component.tone
+import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
+import com.hj0128.moneybook.ui.designsystem.component.MbTopAppBar
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.RecurringDetail
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
@@ -69,14 +78,7 @@ fun RecurringScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
-                    }
-                },
-                title = { Text("고정 지출") },
-            )
+            MbTopAppBar(title = "고정 지출", onBack = onBack)
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) {
@@ -85,7 +87,14 @@ fun RecurringScreen(
         },
     ) { innerPadding ->
         if (state.loaded && state.items.isEmpty()) {
-            EmptyRecurring(modifier = Modifier.padding(innerPadding))
+            EmptyState(
+                title = "등록된 고정 지출이 없습니다.",
+                description = "월세, 통신비처럼 정해진 날마다 나가는 돈을 등록하면 그날 자동으로 들어갑니다.",
+                icon = Icons.Default.Autorenew,
+                actionLabel = "고정 지출 추가",
+                onAction = onAdd,
+                modifier = Modifier.padding(innerPadding),
+            )
             return@Scaffold
         }
         LazyColumn(
@@ -93,45 +102,26 @@ fun RecurringScreen(
                 .padding(innerPadding)
                 .fillMaxSize(),
             // 마지막 줄이 FAB 에 가리지 않게.
-            contentPadding = PaddingValues(bottom = 88.dp),
+            contentPadding = PaddingValues(bottom = Spacing.fabClearance),
         ) {
             val sections = state.sections
             if (sections.isNotEmpty()) {
                 item { TotalCard(sections) }
             }
             sections.forEach { section ->
-                item(key = "header-${section.unit}") { SectionHeader(section.unit.label) }
+                item(key = "header-${section.unit}") { SectionLabel(section.unit.label) }
                 items(section.items, key = { it.id }) { item ->
                     RecurringRow(item = item, onClick = { onOpen(item.id) })
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(start = 72.dp),
-                    )
+                    // 날짜 배지 아래로는 긋지 않는다. 글자가 시작하는 자리부터.
+                    ListDivider(inset = Spacing.l + BadgeSize + Spacing.l)
                 }
             }
         }
     }
 }
 
-@Composable
-private fun EmptyRecurring(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("등록된 고정 지출이 없습니다.", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "월세, 통신비처럼 정해진 날마다 나가는 돈을 등록하면 그날 자동으로 들어갑니다.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
+/** 줄 앞 날짜 배지 크기. M3 Lists 의 앞쪽 아바타(40dp)와 같다. */
+private val BadgeSize = 40.dp
 
 /** 주기마다 고정으로 얼마가 나가고 들어오는지. 목록을 다 더해 보지 않아도 되게. */
 @Composable
@@ -140,10 +130,10 @@ private fun TotalCard(sections: List<RecurringSection>) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             sections.forEach { section ->
                 val spoken = section.unit.spokenLabel
                 if (section.expense > 0) {
@@ -158,16 +148,6 @@ private fun TotalCard(sections: List<RecurringSection>) {
 }
 
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
 private fun TotalLine(label: String, value: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -176,33 +156,27 @@ private fun TotalLine(label: String, value: String, color: Color) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = color)
+        Text(value, style = MaterialTheme.typography.moneyTitle, color = color)
     }
 }
 
 @Composable
 private fun RecurringRow(item: RecurringDetail, onClick: () -> Unit) {
-    val ledgerColors = LocalLedgerColors.current
-    val (amountText, amountColor) = when (item.type) {
-        TransactionType.INCOME -> "+${item.amount.formatWon()}" to ledgerColors.income
-        TransactionType.EXPENSE -> "-${item.amount.formatWon()}" to ledgerColors.expense
-        TransactionType.TRANSFER -> item.amount.formatWon() to MaterialTheme.colorScheme.onSurfaceVariant
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 매달 며칠인지가 이 목록의 순서이자 가장 먼저 찾는 값이라 맨 앞에 크게 둔다.
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(BadgeSize)
                 .clip(CircleShape)
                 .background(
                     item.categoryColor?.let { Color(it).copy(alpha = 0.18f) }
-                        ?: MaterialTheme.colorScheme.surfaceVariant
+                        ?: MaterialTheme.colorScheme.surfaceContainerHighest
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -212,7 +186,7 @@ private fun RecurringRow(item: RecurringDetail, onClick: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.l))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title,
@@ -242,12 +216,7 @@ private fun RecurringRow(item: RecurringDetail, onClick: () -> Unit) {
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = amountText,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = amountColor,
-        )
+        Spacer(Modifier.width(Spacing.m))
+        MoneyText(amount = item.amount, tone = item.type.tone)
     }
 }

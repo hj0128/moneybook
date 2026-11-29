@@ -56,6 +56,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.MbTopAppBar
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.BudgetRow
 import com.hj0128.moneybook.data.model.BudgetSummary
 import com.hj0128.moneybook.data.model.PeriodUnit
@@ -85,14 +87,7 @@ fun BudgetScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
-                    }
-                },
-                title = { Text("예산") },
-            )
+            MbTopAppBar(title = "예산", onBack = onBack)
         },
     ) { innerPadding ->
         val current = summary ?: return@Scaffold
@@ -100,18 +95,18 @@ fun BudgetScreen(
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = Spacing.xl),
         ) {
             item(key = "month") {
                 MonthSelector(month, onPrevious = viewModel::showPrevious, onNext = viewModel::showNext)
             }
             item(key = "summary") { SummaryCard(current) }
-            item(key = "gap") { Spacer(Modifier.height(8.dp)) }
+            item(key = "gap") { Spacer(Modifier.height(Spacing.s)) }
             // 카테고리 관리에서 정한 순서 그대로. 예산이 생기고 없어질 때마다 줄이 옮겨 다니면 찾던 줄을 놓친다.
             items(current.rows, key = { it.category.id }) { row ->
                 BudgetRowItem(row = row, month = month, onClick = { editing = row })
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.padding(start = 38.dp),
                 )
             }
@@ -144,7 +139,6 @@ private fun MonthSelector(month: YearMonth, onPrevious: () -> Unit, onNext: () -
         Text(
             text = "${month.year}년 ${month.monthValue}월",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
         )
         IconButton(onClick = onNext) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "다음 달")
@@ -161,16 +155,15 @@ private fun SummaryCard(summary: BudgetSummary) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(Spacing.l)) {
             Text(
                 text = "${summary.month.monthValue}월 예산 ${summary.totalBudget.formatWon()}",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Spacing.m))
             UsageGauge(
                 periodLabel = "사용",
                 used = summary.totalSpent,
@@ -181,13 +174,12 @@ private fun SummaryCard(summary: BudgetSummary) {
                 trackColor = MaterialTheme.colorScheme.surface,
             )
             if (summary.hasYearly) {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(Spacing.xl))
                 Text(
                     text = "${summary.month.year}년 예산 ${summary.yearBudget.formatWon()}",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Spacing.m))
                 UsageGauge(
                     periodLabel = "사용",
                     used = summary.yearSpent,
@@ -208,7 +200,7 @@ private fun BudgetRowItem(row: BudgetRow, month: YearMonth, onClick: () -> Unit)
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "${row.category.name} 예산 정하기", onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -217,7 +209,7 @@ private fun BudgetRowItem(row: BudgetRow, month: YearMonth, onClick: () -> Unit)
                 .clip(CircleShape)
                 .background(color),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         // 예산이 없는 카테고리도 0원으로 같은 모양에 그린다. 줄마다 모양이 다르면 훑어보기 어렵다.
         // 위에 달이 이미 적혀 있어 매월 줄에는 "11월"을 다시 붙이지 않는다. 매년 줄만 기간이 달라 적는다.
         UsageGauge(
@@ -267,7 +259,7 @@ private fun BudgetDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.l))
                 Text(
                     text = if (period == PeriodUnit.YEAR) {
                         "${yearWord(month.year)} ${month.monthValue}월까지 ${row.yearSpent.formatWon()} 썼습니다."
@@ -277,14 +269,14 @@ private fun BudgetDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Spacing.xs))
                 // 바꾸면 다음 달에도 이어진다는 것을 미리 알려준다. 이 달만 바꾸고 싶으면 다음 달에서 되돌리면 된다.
                 Text(
                     text = "${month.monthValue}월부터 적용됩니다. 그 뒤 달도 따로 정하지 않으면 이 금액이 이어집니다.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Spacing.m))
                 OutlinedTextField(
                     value = text,
                     // 앞에 붙은 0은 버린다("00500000"처럼 남으면 금액을 잘못 읽는다).

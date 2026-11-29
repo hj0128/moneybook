@@ -39,6 +39,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.NoticeDialog
+import com.hj0128.moneybook.ui.designsystem.component.ConfirmDialog
+import com.hj0128.moneybook.ui.designsystem.component.MbTopAppBar
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.book.LedgerBook
 import com.hj0128.moneybook.ui.designsystem.component.ReorderableList
 import com.hj0128.moneybook.util.formatAmount
@@ -65,13 +69,9 @@ fun LedgerBookManagerScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = { if (reorderDraft != null) viewModel.stopReorder() else onBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
-                    }
-                },
-                title = { Text(if (reorderDraft != null) "순서 변경" else "가계부 관리") },
+            MbTopAppBar(
+                title = if (reorderDraft != null) "순서 변경" else "가계부 관리",
+                onBack = { if (reorderDraft != null) viewModel.stopReorder() else onBack() },
                 actions = {
                     if (reorderDraft != null) {
                         TextButton(onClick = viewModel::stopReorder) { Text("완료") }
@@ -104,12 +104,12 @@ fun LedgerBookManagerScreen(
                     labelOf = { it.name },
                     onMove = viewModel::moveInDraft,
                     onDrop = viewModel::commitOrder,
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = Spacing.xl),
                 ) { book ->
                     BookRow(book = book, current = book.id == viewModel.currentBookId)
                 }
             } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
                     items(books, key = { it.id }) { book ->
                         BookRow(
                             book = book,
@@ -159,12 +159,12 @@ private fun BookRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp)
+            .padding(start = Spacing.l)
             .heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BookDot(book.colorArgb)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = book.name,
@@ -200,28 +200,20 @@ private fun BookRow(
 @Composable
 private fun DeleteBookDialog(target: BookDeleteTarget, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     when (target) {
-        is BookDeleteTarget.Current -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("지금 보는 가계부입니다") },
-            text = { Text("다른 가계부로 바꾼 뒤에 지울 수 있습니다.") },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("확인") } },
+        is BookDeleteTarget.Current -> NoticeDialog(
+            title = "지금 보는 가계부입니다",
+            text = "다른 가계부로 바꾼 뒤에 지울 수 있습니다.",
+            onDismiss = onDismiss,
         )
 
-        is BookDeleteTarget.Other -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("'${target.book.name}' 가계부를 지울까요?") },
-            text = {
-                Text(
-                    "내역 ${target.transactionCount.toLong().formatAmount()}건과 카테고리·자산·예산·고정 지출이 " +
-                        "모두 지워집니다. 되돌릴 수 없습니다.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = onConfirm) {
-                    Text("삭제", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+        is BookDeleteTarget.Other -> ConfirmDialog(
+            title = "'${target.book.name}' 가계부를 지울까요?",
+            text = "내역 ${target.transactionCount.toLong().formatAmount()}건과 카테고리·자산·예산·고정 지출이 " +
+                "모두 지워집니다. 되돌릴 수 없습니다.",
+            confirmLabel = "삭제",
+            destructive = true,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
         )
     }
 }

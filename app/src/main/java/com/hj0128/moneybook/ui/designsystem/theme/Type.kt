@@ -43,7 +43,11 @@ val Typography = Typography(
  */
 private const val TABULAR = "tnum"
 
-/** 요약 카드·입력 화면의 큰 금액. */
+/** 입력 화면에서 치고 있는 금액. 화면에서 가장 큰 숫자다. */
+val Typography.moneyDisplay: TextStyle
+    get() = displaySmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR)
+
+/** 요약 카드의 큰 금액. */
 val Typography.moneyHero: TextStyle
     get() = headlineMedium.copy(fontFeatureSettings = TABULAR)
 

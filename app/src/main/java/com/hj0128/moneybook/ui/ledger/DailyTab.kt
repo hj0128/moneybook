@@ -161,7 +161,7 @@ private fun SortToggle(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = Spacing.s),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -176,7 +176,7 @@ private fun SortToggle(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(Spacing.xs))
             Text(
                 text = sortOrder.label,
                 style = MaterialTheme.typography.labelLarge,

@@ -58,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.hj0128.moneybook.ui.designsystem.component.SheetTitle
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.util.formatShortWon
@@ -103,8 +105,8 @@ fun SearchFilterBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = Spacing.l),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterButton(
@@ -210,8 +212,8 @@ private fun SelectedFilters(filters: SearchFilters, actions: SearchFilterActions
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = Spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         filters.months.toRanges().forEach { range ->
@@ -244,19 +246,8 @@ private fun SelectedChip(label: String, onRemove: () -> Unit) {
 
 /** 시트 제목 줄. 오른쪽에 이 필터를 전부 푸는 버튼을 둔다(고른 것이 있을 때만). */
 @Composable
-private fun SheetTitle(title: String, onClear: (() -> Unit)?) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
+private fun FilterSheetTitle(title: String, onClear: (() -> Unit)?) {
+    SheetTitle(title) {
         if (onClear != null) TextButton(onClick = onClear) { Text("모두 해제") }
     }
 }
@@ -267,7 +258,7 @@ private fun DoneButton(onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
     ) { Text("완료") }
 }
 
@@ -296,12 +287,12 @@ private fun CategoryFilterSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(modifier = Modifier.padding(bottom = 12.dp)) {
-            SheetTitle("카테고리", onClear = if (selected.isNotEmpty()) onClear else null)
+        Column(modifier = Modifier.padding(bottom = Spacing.m)) {
+            FilterSheetTitle("카테고리", onClear = if (selected.isNotEmpty()) onClear else null)
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = Spacing.l, vertical = Spacing.s),
             ) {
                 listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEachIndexed { index, option ->
                     SegmentedButton(
@@ -361,7 +352,7 @@ private fun CategoryFilterRow(
             .background(if (selected) color.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(onClick = onClick)
             .heightIn(min = 48.dp)
-            .padding(start = if (indent) 44.dp else 20.dp, end = 20.dp),
+            .padding(start = if (indent) 44.dp else Spacing.xl, end = Spacing.xl),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -370,14 +361,14 @@ private fun CategoryFilterRow(
                 .clip(CircleShape)
                 .background(color),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         Text(
             text = name,
             style = if (indent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
         hint?.let {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.s))
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         }
         Spacer(Modifier.weight(1f))
@@ -399,24 +390,24 @@ private fun AmountFilterSheet(
     var maxText by remember { mutableStateOf(current?.max?.toString().orEmpty()) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
-            SheetTitle("금액", onClear = current?.let { { onApply(null) } })
-            Spacer(Modifier.height(8.dp))
+        Column(modifier = Modifier.padding(bottom = Spacing.xl)) {
+            FilterSheetTitle("금액", onClear = current?.let { { onApply(null) } })
+            Spacer(Modifier.height(Spacing.s))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = Spacing.l),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AmountField(value = minText, onValueChange = { minText = it }, label = "최소", modifier = Modifier.weight(1f))
-                Text("~", modifier = Modifier.padding(horizontal = 8.dp))
+                Text("~", modifier = Modifier.padding(horizontal = Spacing.s))
                 AmountField(value = maxText, onValueChange = { maxText = it }, label = "최대", modifier = Modifier.weight(1f))
             }
             Button(
                 onClick = { onApply(AmountRange.of(minText.toLongOrNull(), maxText.toLongOrNull())) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .padding(horizontal = Spacing.l, vertical = Spacing.l),
             ) { Text("적용") }
         }
     }
@@ -466,14 +457,14 @@ private fun PeriodFilterSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(modifier = Modifier.padding(bottom = 12.dp)) {
-            SheetTitle("기간", onClear = if (selected.isNotEmpty()) onClear else null)
+        Column(modifier = Modifier.padding(bottom = Spacing.m)) {
+            FilterSheetTitle("기간", onClear = if (selected.isNotEmpty()) onClear else null)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = Spacing.l, vertical = Spacing.s),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
                 PeriodPreset.entries.forEach { preset ->
                     OutlinedButton(onClick = {
@@ -486,7 +477,7 @@ private fun PeriodFilterSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -496,7 +487,6 @@ private fun PeriodFilterSheet(
                 Text(
                     text = "${shownYear}년",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(96.dp),
                 )
@@ -514,7 +504,7 @@ private fun PeriodFilterSheet(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = Spacing.l, vertical = Spacing.m),
             )
             DoneButton(onDismiss)
         }
@@ -531,11 +521,11 @@ private fun MonthGrid(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(horizontal = Spacing.l),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         (0 until 3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 (1..4).forEach { col ->
                     val month = YearMonth.of(year, row * 4 + col)
                     val isSelected = month in selected

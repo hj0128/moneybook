@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.TransactionType
@@ -128,7 +129,7 @@ fun CategoryManagerScreen(
                                     .clip(CircleShape)
                                     .background(Color(parent.category.colorArgb)),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(Spacing.s))
                             Text(parent.category.name)
                         }
                     }
@@ -179,7 +180,7 @@ fun CategoryManagerScreen(
                     labelOf = { it.name },
                     onMove = viewModel::moveInDraft,
                     onDrop = viewModel::commitOrder,
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = Spacing.xl),
                 ) { category ->
                     ReorderRow(category = category)
                 }
@@ -188,7 +189,7 @@ fun CategoryManagerScreen(
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = Spacing.l, vertical = Spacing.m),
                 ) {
                     manageableTypes.forEachIndexed { index, type ->
                         SegmentedButton(
@@ -201,7 +202,7 @@ fun CategoryManagerScreen(
                     }
                 }
 
-                LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
                     items(state.nodes, key = { it.category.id }) { node ->
                         ParentRow(
                             node = node,
@@ -216,7 +217,7 @@ fun CategoryManagerScreen(
                 if (parent.children.isEmpty()) {
                     EmptyChildren(parentName = parent.category.name)
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
                         items(parent.children, key = { it.id }) { child ->
                             ChildRow(
                                 category = child,
@@ -267,7 +268,7 @@ private fun ParentRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "${node.category.name} 소분류 보기", onClick = onOpen)
-            .padding(start = 16.dp, end = 4.dp)
+            .padding(start = Spacing.l, end = Spacing.xs)
             .heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -277,7 +278,7 @@ private fun ParentRow(
                 .clip(CircleShape)
                 .background(Color(node.category.colorArgb)),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = node.category.name,
@@ -299,7 +300,7 @@ private fun ParentRow(
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.outline,
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.s))
     }
 }
 
@@ -314,7 +315,7 @@ private fun ChildRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "${category.name} 수정", onClick = onEdit)
-            .padding(start = 16.dp, end = 4.dp)
+            .padding(start = Spacing.l, end = Spacing.xs)
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -324,7 +325,7 @@ private fun ChildRow(
                 .clip(CircleShape)
                 .background(Color(category.colorArgb)),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         Text(
             text = category.name,
             style = MaterialTheme.typography.bodyLarge,
@@ -371,7 +372,7 @@ private fun ReorderRow(category: CategoryEntity) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp)
+            .padding(start = Spacing.l)
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -381,7 +382,7 @@ private fun ReorderRow(category: CategoryEntity) {
                 .clip(CircleShape)
                 .background(Color(category.colorArgb)),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         Text(
             text = category.name,
             style = MaterialTheme.typography.bodyLarge,
@@ -443,13 +444,13 @@ private fun CategoryEditDialog(
                     supportingText = errorMessage?.let { { Text(it) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.l))
                 Text(
                     text = "색상",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.s))
                 PaletteGrid(
                     selected = colorArgb,
                     onSelect = { colorArgb = it },
@@ -497,13 +498,13 @@ private fun CategoryDeleteDialog(
                     Text("이 카테고리를 쓴 내역이 없습니다. 바로 삭제합니다.")
                 } else {
                     Text(buildDeleteSummary(target))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(Spacing.m))
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { sendToUncategorized = !sendToUncategorized }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(
@@ -533,7 +534,7 @@ private fun CategoryDeleteDialog(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                         // 카테고리가 많으면 다이얼로그를 넘쳐 마지막 후보가 잘린다. 목록만 스크롤시킨다.
                         Column(
                             modifier = Modifier
@@ -546,7 +547,7 @@ private fun CategoryDeleteDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { selectedId = candidate.id }
-                                        .padding(vertical = 2.dp),
+                                        .padding(vertical = Spacing.xxs),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     RadioButton(
@@ -559,7 +560,7 @@ private fun CategoryDeleteDialog(
                                             .clip(CircleShape)
                                             .background(Color(candidate.colorArgb)),
                                     )
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(Spacing.s))
                                     Text(
                                         text = candidate.name,
                                         style = MaterialTheme.typography.bodyMedium,

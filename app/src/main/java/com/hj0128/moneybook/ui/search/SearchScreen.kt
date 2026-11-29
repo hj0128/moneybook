@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.EmptyState
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.ui.ledger.DayHeader
 import com.hj0128.moneybook.ui.ledger.TransactionDivider
 import com.hj0128.moneybook.ui.ledger.TransactionRow
@@ -149,9 +152,13 @@ fun SearchScreen(
                 // 무엇으로 찾는지는 검색창 안내 글이 이미 말한다.
                 !state.searched -> Unit
 
-                state.groups.isEmpty() -> SearchMessage(
-                    if (query.isBlank()) "고른 조건에 맞는 내역이 없습니다."
-                    else "'${query.trim()}'에 맞는 내역이 없습니다."
+                // 조건만으로 찾았는데 없으면 조건을 푸는 버튼을 바로 둔다. 시트를 하나씩 열어 풀지 않아도 된다.
+                state.groups.isEmpty() -> EmptyState(
+                    title = if (query.isBlank()) "고른 조건에 맞는 내역이 없습니다."
+                    else "'${query.trim()}'에 맞는 내역이 없습니다.",
+                    icon = Icons.Default.SearchOff,
+                    actionLabel = if (query.isBlank()) "조건 모두 해제" else null,
+                    onAction = viewModel::clearFilters,
                 )
 
                 else -> SearchResults(state = state, onOpenTransaction = onOpenTransaction)
@@ -163,7 +170,7 @@ fun SearchScreen(
 @Composable
 private fun SearchResults(state: SearchUiState, onOpenTransaction: (Long) -> Unit) {
     val thisYear = LocalDate.now().year
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
         item { ResultSummary(state) }
         state.groups.forEach { group ->
             item(key = "header-${group.date}") {
@@ -192,20 +199,19 @@ private fun ResultSummary(state: SearchUiState) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(Spacing.l),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.l),
         ) {
             Text(
                 text = "${state.count.toLong().formatAmount()}건",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             // 0원인 쪽은 적지 않는다. 지출만 찾았는데 "수입 0원"이 붙으면 읽을 것만 늘어난다.
@@ -225,17 +231,4 @@ private fun ResultSummary(state: SearchUiState) {
             }
         }
     }
-}
-
-@Composable
-private fun SearchMessage(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 48.dp),
-    )
 }

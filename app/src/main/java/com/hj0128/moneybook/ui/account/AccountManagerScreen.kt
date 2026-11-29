@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
@@ -145,7 +146,7 @@ fun AccountManagerScreen(
                                     .clip(CircleShape)
                                     .background(Color(parent.account.colorArgb)),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(Spacing.s))
                             Text(parent.account.name)
                         }
                     }
@@ -196,12 +197,12 @@ fun AccountManagerScreen(
                     labelOf = { it.name },
                     onMove = viewModel::moveInDraft,
                     onDrop = viewModel::commitOrder,
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = Spacing.xl),
                 ) { account ->
                     ReorderRow(account = account)
                 }
             } else if (parent == null) {
-                LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
                     items(nodes, key = { it.account.id }) { node ->
                         ParentRow(
                             node = node,
@@ -215,7 +216,7 @@ fun AccountManagerScreen(
             } else if (parent.children.isEmpty()) {
                 EmptyChildren(parentName = parent.account.name)
             } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
                     items(parent.children, key = { it.id }) { child ->
                         ChildRow(
                             account = child,
@@ -276,7 +277,7 @@ private fun ParentRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp)
+                .padding(start = Spacing.l, end = Spacing.xs)
                 .heightIn(min = 64.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -286,7 +287,7 @@ private fun ParentRow(
                     .clip(CircleShape)
                     .background(Color(account.colorArgb)),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Spacing.m))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = account.name,
@@ -312,7 +313,7 @@ private fun ParentRow(
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.outline,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.s))
         }
         LimitBar(account)
     }
@@ -333,7 +334,7 @@ private fun ChildRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp)
+                .padding(start = Spacing.l, end = Spacing.xs)
                 .heightIn(min = 64.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -343,7 +344,7 @@ private fun ChildRow(
                     .clip(CircleShape)
                     .background(Color(account.colorArgb)),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Spacing.m))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = account.name,
@@ -372,13 +373,13 @@ private fun LimitBar(account: AccountBalance) {
     if (account.hasLimit) {
         LimitGauge(
             account = account,
-            modifier = Modifier.padding(start = 40.dp, end = 16.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 40.dp, end = Spacing.l, bottom = Spacing.m),
         )
     }
     if (account.hasPerformance) {
         PerformanceGauge(
             account = account,
-            modifier = Modifier.padding(start = 40.dp, end = 16.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 40.dp, end = Spacing.l, bottom = Spacing.m),
         )
     }
 }
@@ -409,7 +410,7 @@ private fun ReorderRow(account: AccountBalance) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp)
+            .padding(start = Spacing.l)
             .heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -419,14 +420,14 @@ private fun ReorderRow(account: AccountBalance) {
                 .clip(CircleShape)
                 .background(Color(account.colorArgb)),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.m))
         Text(
             text = account.name,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.s))
         Text(
             text = account.type.label,
             style = MaterialTheme.typography.bodySmall,
@@ -542,7 +543,7 @@ private fun AccountEditDialog(
                 // 하위 자산은 상위의 종류를 따른다. 체크카드 아래에서 현금/은행을 고르라고 하면 이상하다.
                 val underParent = target is AccountEditTarget.NewChild || parentId != null
                 if (!underParent) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(Spacing.l))
                     DialogLabel("종류")
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         accountTypes.forEachIndexed { index, option ->
@@ -557,11 +558,11 @@ private fun AccountEditDialog(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.l))
                 DialogLabel("색상")
                 PaletteGrid(selected = colorArgb, onSelect = { colorArgb = it })
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.s))
                 OutlinedTextField(
                     value = initialBalanceText,
                     onValueChange = { input -> initialBalanceText = input.filter { it.isDigit() } },
@@ -573,7 +574,7 @@ private fun AccountEditDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.l))
                 DialogLabel("한도")
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     limitOptions.forEachIndexed { index, option ->
@@ -587,7 +588,7 @@ private fun AccountEditDialog(
                     }
                 }
                 if (limitPeriod != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Spacing.s))
                     OutlinedTextField(
                         value = limitText,
                         onValueChange = { input -> limitText = input.filter { it.isDigit() } },
@@ -599,7 +600,7 @@ private fun AccountEditDialog(
                 }
 
                 // 실적은 한도와 따로 정한다. 복지카드처럼 한도가 있으면서 실적도 채워야 하는 카드가 있다.
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.l))
                 DialogLabel("실적")
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     limitOptions.forEachIndexed { index, option ->
@@ -613,7 +614,7 @@ private fun AccountEditDialog(
                     }
                 }
                 if (performancePeriod != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Spacing.s))
                     // 카드사마다 실적을 1일부터 세지 않기도 한다("매월 15일 ~ 다음 달 14일"). 매년 실적은 늘 1월 1일부터다.
                     if (performancePeriod == PeriodUnit.MONTH) {
                         OutlinedTextField(
@@ -640,7 +641,7 @@ private fun AccountEditDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                     }
                     performanceTexts.forEachIndexed { index, text ->
                         val isLast = index == performanceTexts.lastIndex
@@ -667,7 +668,7 @@ private fun AccountEditDialog(
                         )
                         // 금액 바로 아래에 둔다. 어느 금액의 혜택인지 칸 위치로 알 수 있다.
                         // 띄우지 않으면 혜택 칸의 라벨이 금액 칸 테두리에 붙는다.
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                         OutlinedTextField(
                             value = benefitTexts[index],
                             onValueChange = { input -> benefitTexts[index] = input.replace('\n', ' ').take(MaxBenefitLength) },
@@ -677,7 +678,7 @@ private fun AccountEditDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         // 다음 단계와 나눈다. 붙어 있으면 어느 혜택이 어느 금액 것인지 헷갈린다.
-                        if (!isLast) Spacer(Modifier.height(12.dp))
+                        if (!isLast) Spacer(Modifier.height(Spacing.m))
                     }
                     // "30만원 이상 5%, 70만원 이상 10%"처럼 혜택이 단계로 나뉘는 카드용. 다섯 단계면 충분하다.
                     if (performanceTexts.size < MaxPerformanceTiers) {
@@ -686,7 +687,7 @@ private fun AccountEditDialog(
                             benefitTexts.add("")
                         }) {
                             Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(Spacing.xs))
                             Text("단계 추가")
                         }
                     }
@@ -748,7 +749,7 @@ private fun ExclusionRow(summary: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .clickable(onClickLabel = "실적에서 뺄 카테고리 고르기", onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -852,7 +853,7 @@ private fun ExclusionCheckRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onToggle)
-            .padding(start = if (indent) 24.dp else 0.dp),
+            .padding(start = if (indent) Spacing.xl else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = checked, onCheckedChange = { onToggle() }, enabled = enabled)
@@ -862,7 +863,7 @@ private fun ExclusionCheckRow(
                 .clip(CircleShape)
                 .background(Color(colorArgb)),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.s))
         Text(
             text = name,
             style = MaterialTheme.typography.bodyMedium,
@@ -886,7 +887,7 @@ private fun DialogLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 8.dp),
+        modifier = Modifier.padding(bottom = Spacing.s),
     )
 }
 
@@ -923,14 +924,14 @@ private fun AccountDeleteDialog(
                     Text("이 자산을 쓴 내역이 없습니다. 바로 삭제합니다.")
                 } else if (target.candidates.isEmpty()) {
                     Text(buildDeleteSummary(target))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(Spacing.m))
                     Text(
                         text = "옮길 상위 자산이 없습니다. 먼저 다른 자산을 만들어 주세요.",
                         color = MaterialTheme.colorScheme.error,
                     )
                 } else {
                     Text(buildDeleteSummary(target))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(Spacing.m))
                     DialogLabel("어디로 옮길까요?")
                     Column(modifier = Modifier.selectableGroup()) {
                         target.candidates.forEach { candidate ->
@@ -938,7 +939,7 @@ private fun AccountDeleteDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onSelectTarget(candidate.id) }
-                                    .padding(vertical = 2.dp),
+                                    .padding(vertical = Spacing.xxs),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(
@@ -951,7 +952,7 @@ private fun AccountDeleteDialog(
                                         .clip(CircleShape)
                                         .background(Color(candidate.colorArgb)),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(Spacing.s))
                                 Text(
                                     text = candidate.name,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -960,7 +961,7 @@ private fun AccountDeleteDialog(
                         }
                     }
                     if (target.selfTransfers > 0) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(Spacing.m))
                         Text(
                             text = "이체 ${target.selfTransfers}건은 출금과 입금이 같아져 " +
                                 "함께 삭제됩니다.",

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,7 +69,7 @@ private fun MonthRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -87,7 +86,6 @@ private fun MonthRow(
             Text(
                 text = if (hasData) month.net.formatSignedWon() else "-",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
                 color = if (hasData) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
@@ -97,23 +95,23 @@ private fun MonthRow(
         }
 
         if (hasData) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.s))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "수입 ${month.income.formatWon()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = ledgerColors.income,
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Spacing.m))
                 Text(
                     text = "지출 ${month.expense.formatWon()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = ledgerColors.expense,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.s))
             AmountBar(value = month.income, maxValue = maxAmount, color = ledgerColors.income)
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(Spacing.xxs))
             AmountBar(value = month.expense, maxValue = maxAmount, color = ledgerColors.expense)
         }
     }
@@ -127,15 +125,15 @@ private fun AmountBar(value: Long, maxValue: Long, color: Color) {
         modifier = Modifier
             .fillMaxWidth()
             .height(6.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .clip(MaterialTheme.shapes.extraSmall)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         if (fraction > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction.coerceIn(0f, 1f))
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(MaterialTheme.shapes.extraSmall)
                     .background(color),
             )
         }

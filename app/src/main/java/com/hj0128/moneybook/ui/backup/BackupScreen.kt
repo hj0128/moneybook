@@ -38,6 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.ConfirmDialog
+import com.hj0128.moneybook.ui.designsystem.component.MbTopAppBar
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.ui.book.currentBookNameIfMany
 import com.hj0128.moneybook.util.formatAmount
 import com.hj0128.moneybook.util.formatFull
@@ -88,14 +91,7 @@ fun BackupScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
-                    }
-                },
-                title = { Text("백업 / 내보내기") },
-            )
+            MbTopAppBar(title = "백업 / 내보내기", onBack = onBack)
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
@@ -111,8 +107,8 @@ fun BackupScreen(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(Spacing.l),
+                verticalArrangement = Arrangement.spacedBy(Spacing.m),
             ) {
                 BackupSection(
                     title = "백업",
@@ -162,19 +158,17 @@ fun BackupScreen(
     }
 
     state.pendingRestore?.let { info ->
-        AlertDialog(
-            onDismissRequest = viewModel::cancelRestore,
-            title = { Text("이 백업으로 복원할까요?") },
-            text = {
-                val last = info.lastDateEpochDay?.let { "마지막 내역 ${LocalDate.ofEpochDay(it).formatFull()}" }
-                Text(
-                    listOfNotNull("내역 ${info.transactionCount.toLong().formatAmount()}건", last)
-                        .joinToString(", ") +
-                        "\n\n지금 앱에 있는 데이터는 모두 이 백업 내용으로 바뀝니다. 복원이 끝나면 앱이 다시 켜집니다.",
-                )
-            },
-            confirmButton = { TextButton(onClick = viewModel::confirmRestore) { Text("복원") } },
-            dismissButton = { TextButton(onClick = viewModel::cancelRestore) { Text("취소") } },
+        val last = info.lastDateEpochDay?.let { "마지막 내역 ${LocalDate.ofEpochDay(it).formatFull()}" }
+        // 지금 데이터가 통째로 바뀌어 되돌릴 수 없다. 확인 버튼을 오류 색으로 칠한다.
+        ConfirmDialog(
+            title = "이 백업으로 복원할까요?",
+            text = listOfNotNull("내역 ${info.transactionCount.toLong().formatAmount()}건", last)
+                .joinToString(", ") +
+                "\n\n지금 앱에 있는 데이터는 모두 이 백업 내용으로 바뀝니다. 복원이 끝나면 앱이 다시 켜집니다.",
+            confirmLabel = "복원",
+            destructive = true,
+            onConfirm = viewModel::confirmRestore,
+            onDismiss = viewModel::cancelRestore,
         )
     }
 }
@@ -193,16 +187,16 @@ private fun BackupSection(
             .fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
+        Column(modifier = Modifier.padding(Spacing.l)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(Spacing.s))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             status?.let {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.s))
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -211,7 +205,7 @@ private fun BackupSection(
                     color = if (statusIsWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Spacing.m))
             action()
         }
     }
