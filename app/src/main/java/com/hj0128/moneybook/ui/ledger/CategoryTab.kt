@@ -429,11 +429,13 @@ private fun BudgetCard(state: CategoryUiState, onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         UsageGauge(
-            periodLabel = "${state.period.shortLabel} 예산",
+            // 기간은 화면 위에 이미 적혀 있다. "11월 예산"처럼 되풀이하지 않는다.
+            periodLabel = "예산",
             used = state.budgetSpent,
             limit = state.budgetTotal,
             color = MaterialTheme.colorScheme.primary,
-            accessibilityName = "${state.period.shortLabel} 예산",
+            // 화면 읽기에는 기간을 알려 준다. 눈으로는 위에서 보지만 읽어 줄 때는 이 줄만 듣는다.
+            accessibilityName = state.period.shortLabel,
             // 카드 바탕과 막대 바탕이 같은 색이면 막대 길이를 가늠할 수 없다.
             trackColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier.padding(16.dp),

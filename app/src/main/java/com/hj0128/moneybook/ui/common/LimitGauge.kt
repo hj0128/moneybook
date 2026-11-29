@@ -85,9 +85,10 @@ fun UsageGauge(
                 "${used.formatWon()} 사용, $limitWord ${limit.formatWon()}, $remainingText"
         },
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            // 폭이 모자라면 왼쪽이 줄어든다. 오른쪽 "X원 남음"이 두 줄로 깨지면 숫자가 반으로 갈려 읽을 수 없다.
-            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+        // 폭이 모자라면 "X원 남음"을 아랫줄로 내린다. 왼쪽을 줄이면 예산 금액이 "…"로 잘리고,
+        // 오른쪽을 두 줄로 깨면 숫자가 반으로 갈려 읽을 수 없다.
+        WrapTrailing(gap = 8.dp) {
+            Row(verticalAlignment = Alignment.Bottom) {
                 if (name != null) {
                     Text(
                         text = "$name ",
@@ -119,7 +120,6 @@ fun UsageGauge(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
             Text(
                 text = remainingText,
                 style = MaterialTheme.typography.bodySmall,

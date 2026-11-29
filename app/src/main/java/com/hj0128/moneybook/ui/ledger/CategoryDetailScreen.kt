@@ -253,10 +253,11 @@ fun CategoryDetailScreen(
                         }
                     }
                     // 예산은 보고 있는 달 기준이다. 지난달로 넘기면 그 달에 예산을 지켰는지 본다.
-                    state.monthBudget?.let { budget ->
+                    state.budget?.let { budget ->
                         item(key = "budget") {
                             UsageGauge(
-                                periodLabel = "${state.period.shortLabel} 예산",
+                                // 기간은 화면 위에 이미 적혀 있다. "11월 예산"처럼 되풀이하지 않는다.
+                                periodLabel = "예산",
                                 used = state.total,
                                 limit = budget,
                                 color = state.categoryColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,

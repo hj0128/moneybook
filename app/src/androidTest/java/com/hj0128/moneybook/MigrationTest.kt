@@ -114,6 +114,22 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun 예전_예산은_매월_예산으로_남는다() {
+        helper.createDatabase(DB, 14).use { db ->
+            db.execSQL("INSERT INTO categories (id, name, type, color_argb, sort_order) VALUES (1, '식비', 'EXPENSE', 0, 0)")
+            db.execSQL("INSERT INTO budgets (category_id, year_month, amount) VALUES (1, 202611, 500000)")
+        }
+
+        helper.runMigrationsAndValidate(DB, 15, true, *ALL_MIGRATIONS).use { db ->
+            db.query("SELECT amount, period FROM budgets WHERE category_id = 1").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(500000L, it.getLong(0))
+                assertEquals("MONTH", it.getString(1))
+            }
+        }
+    }
+
     private fun SupportSQLiteDatabase.longOf(sql: String): Long =
         query(sql).use { it.moveToFirst(); it.getLong(0) }
 

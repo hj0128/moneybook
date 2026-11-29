@@ -8,6 +8,7 @@ import com.hj0128.moneybook.data.local.dao.TransactionDao
 import com.hj0128.moneybook.data.local.entity.AccountEntity
 import com.hj0128.moneybook.data.local.entity.BudgetEntity
 import com.hj0128.moneybook.data.local.entity.amountsFor
+import com.hj0128.moneybook.data.local.entity.budgetsFor
 import com.hj0128.moneybook.data.local.entity.toKey
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.local.entity.RecurringEntity
@@ -36,6 +37,7 @@ import com.hj0128.moneybook.data.model.UncategorizedTotal
 import com.hj0128.moneybook.util.formatFull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.YearMonth
@@ -244,35 +246,60 @@ class LedgerRepository(
      * 예산 화면: 대분류 지출 카테고리 전부와 그 달 예산, 그 달에 쓴 돈. 예산이 없는 카테고리도 넣는다(거기서 정하므로).
      *
      * 쓴 돈은 카테고리별 탭과 같은 쿼리로 센다(소분류를 대분류로 합친 것). 두 화면 숫자가 어긋나면 안 된다.
+     * 매년 예산과 견줄 쓴 돈은 그 해 1월 1일부터 그 달 말일까지다. 지난달을 넘겨 보면 그때까지 얼마였는지 보인다.
      */
-    fun observeBudget(month: YearMonth): Flow<BudgetSummary> {
-        val period = LedgerPeriod.Month(month)
-        return combine(
-            categoryDao.observeByType(TransactionType.EXPENSE),
-            observeCategoryTotals(period, TransactionType.EXPENSE),
-            observeBudgetAmounts(month),
-        ) { categories, totals, budgets ->
-            val spentById = totals.associate { it.categoryId to it.total }
-            BudgetSummary(
-                month = month,
-                rows = categories.filter { it.isTopLevel }.map {
-                    BudgetRow(category = it, budget = budgets[it.id], spent = spentById[it.id] ?: 0L)
-                },
-            )
-        }
+    fun observeBudget(month: YearMonth): Flow<BudgetSummary> = combine(
+        categoryDao.observeByType(TransactionType.EXPENSE),
+        observeCategoryTotals(LedgerPeriod.Month(month), TransactionType.EXPENSE),
+        observeCategoryTotals(
+            LedgerPeriod.Range(LocalDate.of(month.year, 1, 1), month.atEndOfMonth()),
+            TransactionType.EXPENSE,
+        ),
+        budgetDao.observeAll().map { it.budgetsFor(month) },
+    ) { categories, monthTotals, yearTotals, budgets ->
+        val monthSpent = monthTotals.associate { it.categoryId to it.total }
+        val yearSpent = yearTotals.associate { it.categoryId to it.total }
+        BudgetSummary(
+            month = month,
+            rows = categories.filter { it.isTopLevel }.map {
+                BudgetRow(
+                    category = it,
+                    budget = budgets[it.id],
+                    monthSpent = monthSpent[it.id] ?: 0L,
+                    yearSpent = yearSpent[it.id] ?: 0L,
+                )
+            },
+        )
     }
 
-    /** 그 달에 적용되는 카테고리별 예산(카테고리 id -> 금액). 정하지 않은 달은 그 전에 정한 금액이다. */
-    fun observeBudgetAmounts(month: YearMonth): Flow<Map<Long, Long>> =
-        budgetDao.observeAll().map { it.amountsFor(month) }
+    /**
+     * [period] 와 견줄 카테고리별 예산(카테고리 id -> 금액).
+     * 한 달이면 매월 예산만, 한 해면 매년 예산과 매월 예산을 더한 것이다. 직접 고른 기간은 견줄 예산이 없다.
+     */
+    fun observeBudgetAmounts(period: LedgerPeriod): Flow<Map<Long, Long>> = when (period) {
+        is LedgerPeriod.Month -> budgetDao.observeAll().map { it.amountsFor(period.yearMonth) }
+        is LedgerPeriod.Year -> budgetDao.observeAll().map { it.amountsFor(period.year) }
+        is LedgerPeriod.Range -> flowOf(emptyMap())
+    }
+
+    /**
+     * 한 달을 볼 때 매년 예산이 걸린 카테고리. 이 카테고리에 쓴 돈은 한 달 예산 합계와 견주지 않는다.
+     * 한 해를 볼 때는 매년 예산도 합계에 들어가므로 비어 있다.
+     */
+    fun observeYearlyBudgetIds(period: LedgerPeriod): Flow<Set<Long>> = when (period) {
+        is LedgerPeriod.Month -> budgetDao.observeAll().map { all ->
+            all.budgetsFor(period.yearMonth).filterValues { it.period == PeriodUnit.YEAR }.keys
+        }
+        else -> flowOf(emptySet())
+    }
 
     /**
      * [month] 부터의 예산을 정한다. 0 이하나 null 이면 그 달부터 예산을 없앤다.
      *
      * 그 뒤 달 중 따로 정하지 않은 달은 이 금액을 이어받는다. 이미 따로 정한 달은 그대로다.
      */
-    suspend fun setCategoryBudget(categoryId: Long, month: YearMonth, amount: Long?) {
-        budgetDao.upsert(BudgetEntity(categoryId, month.toKey(), amount?.takeIf { it > 0L }))
+    suspend fun setCategoryBudget(categoryId: Long, month: YearMonth, amount: Long?, period: PeriodUnit) {
+        budgetDao.upsert(BudgetEntity(categoryId, month.toKey(), amount?.takeIf { it > 0L }, period))
     }
 
     /**

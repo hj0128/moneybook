@@ -87,8 +87,9 @@ sealed interface LedgerPeriod {
                 return months.takeIf { it >= 1 && start.plusMonths(it) == end.plusDays(1) }
             }
 
-        override val label: String get() = rangeLabel(start, end, LocalDate.now().year)
-        override val shortLabel: String get() = label
+        // 위 제목은 연도까지 다 적는다. 직접 고른 기간은 몇 년 몇 월인지 다른 데서 알 길이 없다.
+        override val label: String get() = fullRangeLabel(start, end)
+        override val shortLabel: String get() = rangeLabel(start, end, LocalDate.now().year)
         override val thisLabel: String get() = "이 기간"
 
         override fun shifted(by: Int): LedgerPeriod {
@@ -117,6 +118,12 @@ sealed interface LedgerPeriod {
  * 상단 제목 자리가 좁아 "3월 15일 ~ 4월 14일"처럼 풀어 쓰면 검색·메뉴 버튼과 부딪친다.
  * 끝 날짜는 시작과 같은 해면 연도를 다시 쓰지 않는다.
  */
+/** "2026.01.01 ~ 2026.01.09". 하루면 "2026.01.01". 자릿수를 맞춰 두 날짜를 위아래로 견주기 쉽게 한다. */
+internal fun fullRangeLabel(start: LocalDate, end: LocalDate): String {
+    fun ymd(date: LocalDate) = "%d.%02d.%02d".format(date.year, date.monthValue, date.dayOfMonth)
+    return if (start == end) ymd(start) else "${ymd(start)} ~ ${ymd(end)}"
+}
+
 internal fun rangeLabel(start: LocalDate, end: LocalDate, thisYear: Int): String {
     fun md(date: LocalDate) = "${date.monthValue}.${date.dayOfMonth}"
     val startText = if (start.year == thisYear && end.year == thisYear) md(start) else "${start.year}.${md(start)}"

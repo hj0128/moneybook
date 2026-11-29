@@ -31,6 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,13 +58,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.data.model.BudgetRow
 import com.hj0128.moneybook.data.model.BudgetSummary
+import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.ui.common.UsageGauge
 import com.hj0128.moneybook.util.formatShortWon
 import com.hj0128.moneybook.util.formatWon
 import java.time.YearMonth
 
 /**
- * 예산. 대분류 지출 카테고리마다 한 달 예산을 정하고, 그 달에 얼마나 썼는지 본다.
+ * 예산. 대분류 지출 카테고리마다 매월이나 매년 예산을 정하고, 얼마나 썼는지 본다.
+ * 매년 예산은 그 해 1월부터 보고 있는 달 말일까지 쓴 돈과 견준다.
  *
  * 모든 카테고리를 늘어놓고 예산이 없는 것도 보여준다. 예산을 정하는 곳이 여기라서
  * 정한 것만 보이면 새로 정할 길이 없다.
@@ -104,7 +109,7 @@ fun BudgetScreen(
             item(key = "gap") { Spacer(Modifier.height(8.dp)) }
             // 카테고리 관리에서 정한 순서 그대로. 예산이 생기고 없어질 때마다 줄이 옮겨 다니면 찾던 줄을 놓친다.
             items(current.rows, key = { it.category.id }) { row ->
-                BudgetRowItem(row = row, onClick = { editing = row })
+                BudgetRowItem(row = row, month = month, onClick = { editing = row })
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     modifier = Modifier.padding(start = 38.dp),
@@ -117,8 +122,8 @@ fun BudgetScreen(
         BudgetDialog(
             row = row,
             month = month,
-            onSave = { amount ->
-                viewModel.setBudget(row.category.id, amount)
+            onSave = { amount, period ->
+                viewModel.setBudget(row.category.id, amount, period)
                 editing = null
             },
             onDismiss = { editing = null },
@@ -147,7 +152,10 @@ private fun MonthSelector(month: YearMonth, onPrevious: () -> Unit, onNext: () -
     }
 }
 
-/** 그 달 예산 전체. 아래 줄들을 더한 값이다(예산이 없는 카테고리는 예산 0원). */
+/**
+ * 예산 전체. 아래 줄들을 더한 값이다(예산이 없는 카테고리는 한 달 예산 0원).
+ * 한 달 예산과 한 해 예산은 견주는 기간이 달라 더하지 않고 따로 그린다.
+ */
 @Composable
 private fun SummaryCard(summary: BudgetSummary) {
     Card(
@@ -172,12 +180,29 @@ private fun SummaryCard(summary: BudgetSummary) {
                 // 카드 바탕이 막대 바탕과 같은 색이라 그대로 두면 막대 길이를 가늠할 수 없다.
                 trackColor = MaterialTheme.colorScheme.surface,
             )
+            if (summary.hasYearly) {
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    text = "${summary.month.year}년 예산 ${summary.yearBudget.formatWon()}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(10.dp))
+                UsageGauge(
+                    periodLabel = "사용",
+                    used = summary.yearSpent,
+                    limit = summary.yearBudget,
+                    color = MaterialTheme.colorScheme.primary,
+                    accessibilityName = "${summary.month.year}년 예산",
+                    trackColor = MaterialTheme.colorScheme.surface,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun BudgetRowItem(row: BudgetRow, onClick: () -> Unit) {
+private fun BudgetRowItem(row: BudgetRow, month: YearMonth, onClick: () -> Unit) {
     val color = Color(row.category.colorArgb)
     Row(
         modifier = Modifier
@@ -194,11 +219,11 @@ private fun BudgetRowItem(row: BudgetRow, onClick: () -> Unit) {
         )
         Spacer(Modifier.width(12.dp))
         // 예산이 없는 카테고리도 0원으로 같은 모양에 그린다. 줄마다 모양이 다르면 훑어보기 어렵다.
-        // 위에 달이 이미 적혀 있어 줄마다 "11월"을 다시 붙이지 않는다.
+        // 위에 달이 이미 적혀 있어 매월 줄에는 "11월"을 다시 붙이지 않는다. 매년 줄만 기간이 달라 적는다.
         UsageGauge(
-            periodLabel = "",
+            periodLabel = if (row.period == PeriodUnit.YEAR) yearWord(month.year) else "",
             used = row.spent,
-            limit = row.budget ?: 0L,
+            limit = row.amount ?: 0L,
             color = color,
             name = row.category.name,
             modifier = Modifier.weight(1f),
@@ -207,17 +232,18 @@ private fun BudgetRowItem(row: BudgetRow, onClick: () -> Unit) {
 }
 
 /**
- * 예산 금액 적기. 칸에는 지금 이 달에 적용되는 금액(대개 지난달에 정한 것)이 미리 들어 있다.
- * 이 달에 지금까지 쓴 돈을 함께 보여줘 얼마로 정할지 가늠하게 한다.
+ * 예산 금액과 주기 적기. 칸에는 지금 이 달에 적용되는 금액(대개 지난달에 정한 것)이 미리 들어 있다.
+ * 고른 주기로 지금까지 쓴 돈을 함께 보여줘 얼마로 정할지 가늠하게 한다.
  */
 @Composable
 private fun BudgetDialog(
     row: BudgetRow,
     month: YearMonth,
-    onSave: (Long?) -> Unit,
+    onSave: (Long?, PeriodUnit) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by remember { mutableStateOf(row.budget?.toString().orEmpty()) }
+    var text by remember { mutableStateOf(row.amount?.toString().orEmpty()) }
+    var period by remember { mutableStateOf(row.period) }
     val focusRequester = remember { FocusRequester() }
     // 예산을 적으러 누른 것이니 바로 칠 수 있게 한다.
     // 다이얼로그 창이 붙기 전에 부르면 포커스가 들어가지 않는다. 한 프레임 기다린다.
@@ -227,11 +253,27 @@ private fun BudgetDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${month.monthValue}월 ${row.category.name} 예산") },
+        title = { Text("${row.category.name} 예산") },
         text = {
             Column {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    BudgetPeriods.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = option == period,
+                            onClick = { period = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, BudgetPeriods.size),
+                        ) {
+                            Text(if (option == PeriodUnit.YEAR) "매년" else "매월")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "이 달에 지금까지 ${row.spent.formatWon()} 썼습니다.",
+                    text = if (period == PeriodUnit.YEAR) {
+                        "${yearWord(month.year)} ${month.monthValue}월까지 ${row.yearSpent.formatWon()} 썼습니다."
+                    } else {
+                        "${month.monthValue}월에 지금까지 ${row.monthSpent.formatWon()} 썼습니다."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -261,17 +303,22 @@ private fun BudgetDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(text.toLongOrNull()) },
+                onClick = { onSave(text.toLongOrNull(), period) },
                 enabled = (text.toLongOrNull() ?: 0L) > 0L,
             ) { Text("저장") }
         },
         dismissButton = {
             Row {
                 if (row.budget != null) {
-                    TextButton(onClick = { onSave(null) }) { Text("예산 없애기") }
+                    TextButton(onClick = { onSave(null, period) }) { Text("예산 없애기") }
                 }
                 TextButton(onClick = onDismiss) { Text("취소") }
             }
         },
     )
 }
+
+private val BudgetPeriods = listOf(PeriodUnit.MONTH, PeriodUnit.YEAR)
+
+/** 올해면 "올해", 다른 해면 "2025년". 지난해를 넘겨 볼 때 "올해"라고 적으면 틀린 말이 된다. */
+private fun yearWord(year: Int): String = if (year == YearMonth.now().year) "올해" else "${year}년"

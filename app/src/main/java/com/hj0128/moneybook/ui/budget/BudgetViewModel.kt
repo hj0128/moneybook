@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hj0128.moneybook.appContainer
 import com.hj0128.moneybook.data.model.BudgetSummary
+import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.data.repository.LedgerRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,9 +41,9 @@ class BudgetViewModel(private val repository: LedgerRepository) : ViewModel() {
     }
 
     /** 보고 있는 달부터의 예산을 정한다. */
-    fun setBudget(categoryId: Long, amount: Long?) {
+    fun setBudget(categoryId: Long, amount: Long?, period: PeriodUnit) {
         val month = _month.value
-        viewModelScope.launch { repository.setCategoryBudget(categoryId, month, amount) }
+        viewModelScope.launch { repository.setCategoryBudget(categoryId, month, amount, period) }
     }
 
     companion object {

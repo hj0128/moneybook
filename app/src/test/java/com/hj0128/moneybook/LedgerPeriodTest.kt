@@ -1,6 +1,7 @@
 package com.hj0128.moneybook
 
 import com.hj0128.moneybook.data.model.LedgerPeriod
+import com.hj0128.moneybook.data.model.fullRangeLabel
 import com.hj0128.moneybook.data.model.rangeLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -52,6 +53,9 @@ class LedgerPeriodTest {
         assertEquals("2025.12.15 ~ 2026.1.14", rangeLabel(date(12, 15, 2025), date(1, 14), thisYear = 2026))
         assertEquals("2025.3.15 ~ 4.14", rangeLabel(date(3, 15, 2025), date(4, 14, 2025), thisYear = 2026))
         assertEquals("3.15", rangeLabel(date(3, 15), date(3, 15), thisYear = 2026))
+        assertEquals("2026.01.01 ~ 2026.01.09", fullRangeLabel(date(1, 1), date(1, 9)))
+        assertEquals("2025.12.15 ~ 2026.01.14", fullRangeLabel(date(12, 15, 2025), date(1, 14)))
+        assertEquals("2026.03.15", fullRangeLabel(date(3, 15), date(3, 15)))
     }
 
     @Test

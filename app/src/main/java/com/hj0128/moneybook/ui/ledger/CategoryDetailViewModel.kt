@@ -102,11 +102,9 @@ data class CategoryDetailUiState(
      * 실적은 카드 한 장마다 따로라, 체크카드 상세를 열면 A카드·B카드 막대가 각각 보여야 한다.
      */
     val childGauges: List<AccountBalance> = emptyList(),
-    /** 대분류 지출 카테고리의 한 달 예산. 한 달을 볼 때만 막대를 그린다. */
+    /** 대분류 지출 카테고리의 예산. 보고 있는 기간(한 달 / 한 해)과 견줄 금액이다. 직접 고른 기간이면 없다. */
     val budget: Long? = null,
 ) {
-    /** 예산 막대에 쓸 금액. 한 해를 보면 한 달 예산과 비교할 수 없어 없다고 답한다. */
-    val monthBudget: Long? get() = budget?.takeIf { period is LedgerPeriod.Month }
 
     val isEmpty: Boolean get() = groups.isEmpty()
 
@@ -343,7 +341,7 @@ class CategoryDetailViewModel(
             repository.observeCategoryTransactions(period, source.id),
             repository.observeCategory(source.id),
             repository.observeChildTotals(period, source.id),
-            repository.observeBudgetAmounts(YearMonth.from(period.start)),
+            repository.observeBudgetAmounts(period),
         ) { items, category, childTotals, budgets ->
             CategoryDetailUiState(
                 period = period,
