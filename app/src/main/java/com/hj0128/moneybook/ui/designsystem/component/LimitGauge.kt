@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +70,7 @@ fun UsageGauge(
     name: String? = null,
     accessibilityName: String = name.orEmpty(),
     limitWord: String = "예산",
-    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
     val remaining = limit - used
     val over = remaining < 0
@@ -133,7 +132,7 @@ fun UsageGauge(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(MaterialTheme.shapes.extraSmall)
                 .background(trackColor),
         ) {
             // 예산 0원에 쓴 돈이 있으면 다 넘긴 것이다. 나눌 수 없다고 빈 막대로 두면 안 넘긴 것처럼 보인다.
@@ -147,7 +146,7 @@ fun UsageGauge(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
                         .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(MaterialTheme.shapes.extraSmall)
                         .background(barColor),
                 )
             }
@@ -225,8 +224,8 @@ fun PerformanceGauge(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
             val fraction = (used.toDouble() / top).toFloat().coerceIn(0f, 1f)
             if (fraction > 0f) {
@@ -234,7 +233,7 @@ fun PerformanceGauge(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
                         .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(MaterialTheme.shapes.extraSmall)
                         .background(if (achieved) doneColor else Color(account.colorArgb)),
                 )
             }
