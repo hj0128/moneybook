@@ -438,6 +438,8 @@ private fun BudgetCard(state: CategoryUiState, onClick: () -> Unit) {
             accessibilityName = state.period.shortLabel,
             // 카드 바탕과 막대 바탕이 같은 색이면 막대 길이를 가늠할 수 없다.
             trackColor = MaterialTheme.colorScheme.surface,
+            // 위 합계 카드와 같은 모양으로 예산 | 사용을 나란히.
+            columns = true,
             modifier = Modifier.padding(Spacing.l),
         )
     }

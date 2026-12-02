@@ -84,6 +84,8 @@ fun UsageGauge(
     accessibilityName: String = name.orEmpty(),
     limitWord: String = "예산",
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    // 요약 카드처럼 예산 | 사용 두 칸으로 보여줄지. 넘기면 어느 화면이든 두 칸이다(막대가 뜻이 없다).
+    columns: Boolean = false,
 ) {
     val remaining = limit - used
     val over = remaining < 0
@@ -91,7 +93,9 @@ fun UsageGauge(
     val barColor = if (over) ledgerColors.expense else color
     val remainingText = remainingWord(remaining)
 
-    if (over) {
+    // "올해 한도"처럼 기간이 붙은 이름은 그대로, "사용"처럼 다른 말이면 기본 이름(예산·한도)을 쓴다.
+    val limitLabel = if (periodLabel.endsWith(limitWord)) periodLabel else limitWord
+    if (over || columns) {
         Column(
             modifier = modifier.semantics(mergeDescendants = true) {
                 contentDescription = "$accessibilityName $periodLabel " +
@@ -101,7 +105,11 @@ fun UsageGauge(
             if (name != null) {
                 Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
             }
-            OverLimitSummary(used = used, limit = limit, overColor = barColor, word = periodLabel.ifEmpty { limitWord })
+            LimitColumns(used = used, limit = limit, word = limitLabel, overColor = ledgerColors.expense)
+            if (!over) {
+                Spacer(Modifier.height(Spacing.s))
+                UsageBar(used = used, limit = limit, color = barColor, trackColor = trackColor)
+            }
         }
         return
     }
@@ -155,39 +163,59 @@ fun UsageGauge(
             )
         }
         Spacer(Modifier.height(Spacing.xs))
-        Box(
-            modifier = Modifier
-                .padding(vertical = 3.dp)
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(MaterialTheme.shapes.extraSmall)
-                .background(trackColor),
-        ) {
-            val fraction = if (limit > 0L) (used.toDouble() / limit).toFloat().coerceIn(0f, 1f) else 0f
-            if (fraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(animatedFraction(fraction))
-                        .height(8.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(barColor),
-                )
-            }
+        UsageBar(used = used, limit = limit, color = barColor, trackColor = trackColor)
+    }
+}
+
+/** 예산 안에서 쓴 만큼 차오르는 막대. */
+@Composable
+private fun UsageBar(used: Long, limit: Long, color: Color, trackColor: Color) {
+    Box(
+        modifier = Modifier
+            .padding(vertical = 3.dp)
+            .fillMaxWidth()
+            .height(8.dp)
+            .clip(MaterialTheme.shapes.extraSmall)
+            .background(trackColor),
+    ) {
+        val fraction = if (limit > 0L) (used.toDouble() / limit).toFloat().coerceIn(0f, 1f) else 0f
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedFraction(fraction))
+                    .height(8.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(color),
+            )
         }
     }
 }
 
-/** 넘겼을 때. 막대 없이 사용과 예산(한도) 두 칸. 넘긴 쪽(사용)은 빨강. */
+/**
+ * 예산(한도) | 사용 두 칸. 합계 카드와 같은 모양이다. 사용 아래에 남은 금액이나 넘긴 금액을 작게 적는다.
+ * 넘겼으면 사용 금액과 아래 글씨가 빨강이다.
+ */
 @Composable
-private fun OverLimitSummary(used: Long, limit: Long, overColor: Color, word: String) {
+private fun LimitColumns(used: Long, limit: Long, word: String, overColor: Color) {
+    val remaining = limit - used
+    val over = remaining < 0
     Row(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("사용", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(used.formatWon(), style = MaterialTheme.typography.moneyTitle, color = overColor)
-        }
         Column(modifier = Modifier.weight(1f)) {
             Text(word, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(limit.formatWon(), style = MaterialTheme.typography.moneyTitle)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text("사용", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = used.formatWon(),
+                style = MaterialTheme.typography.moneyTitle,
+                color = if (over) overColor else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = remainingWord(remaining),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (over) overColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
