@@ -149,6 +149,23 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun 예전_자산은_연결_계좌_없이_남는다() {
+        helper.createDatabase(DB, 16).use { db ->
+            db.execSQL(
+                "INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) " +
+                    "VALUES (1, '체크', 'CARD', 0, 0, 0)"
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 17, true, *ALL_MIGRATIONS).use { db ->
+            db.query("SELECT linked_account_id FROM accounts WHERE id = 1").use {
+                assertTrue(it.moveToFirst())
+                assertTrue(it.isNull(0))
+            }
+        }
+    }
+
     private fun SupportSQLiteDatabase.longOf(sql: String): Long =
         query(sql).use { it.moveToFirst(); it.getLong(0) }
 

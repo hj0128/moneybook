@@ -140,6 +140,11 @@ data class AccountBalance(
     /** 다음 결제일에 낼 금액. 그 이용 기간의 지출에서 환불을 뺀 값이다. 쿼리는 0을 주고 저장소가 채운다. */
     @ColumnInfo(name = "billing_amount")
     val billingAmount: Long = 0L,
+    /** 체크카드의 연결 계좌. 있으면 이 카드 잔액은 0이고 쓴 돈은 그 계좌에서 빠진다. */
+    @ColumnInfo(name = "linked_account_id")
+    val linkedAccountId: Long? = null,
+    @ColumnInfo(name = "linked_account_name")
+    val linkedAccountName: String? = null,
 ) {
     /** 결제일을 적은 신용카드인지. */
     val hasBilling: Boolean get() = type.isCredit && billingDay != null

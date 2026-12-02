@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.account.typeAndBalance
 import com.hj0128.moneybook.ui.designsystem.component.SheetTitle
 import com.hj0128.moneybook.ui.designsystem.theme.moneyDisplay
 import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
@@ -1310,10 +1311,10 @@ private fun AccountOption(
             )
             // 이름이 곧 종류면("현금") 종류는 빼고 잔액만. "현금 / 현금 · 1,000원"은 군더더기다.
             Text(
-                text = if (account.name == account.type.label) {
+                text = if (account.name == account.type.label && account.linkedAccountName == null) {
                     account.balance.formatWon()
                 } else {
-                    "${account.type.label} · ${account.balance.formatWon()}"
+                    account.typeAndBalance()
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

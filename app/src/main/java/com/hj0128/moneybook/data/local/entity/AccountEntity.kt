@@ -101,6 +101,12 @@ data class AccountEntity(
      */
     @ColumnInfo(name = "statement_start_day")
     val statementStartDay: Int? = null,
+    /**
+     * 체크카드가 돈을 빼 가는 계좌. 이 카드로 쓴 돈은 그 계좌 잔액에서 빠지고, 카드 자체 잔액은 0이다.
+     * 외래키를 두지 않는다(SQLite 는 있는 표에 외래키를 더할 수 없다). 계좌를 지우면 저장소가 비운다.
+     */
+    @ColumnInfo(name = "linked_account_id")
+    val linkedAccountId: Long? = null,
 ) {
     val isTopLevel: Boolean get() = parentId == null
 }

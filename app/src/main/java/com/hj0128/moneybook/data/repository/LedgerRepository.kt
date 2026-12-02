@@ -560,6 +560,7 @@ class LedgerRepository(
         parentId: Long? = null,
         performance: AccountPerformance? = null,
         billing: AccountBilling? = null,
+        linkedAccountId: Long? = null,
     ): Result<Long> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
@@ -571,6 +572,7 @@ class LedgerRepository(
             return Result.failure(IllegalArgumentException("같은 이름이 이미 있습니다."))
         }
         val newType = typeUnder(parentId, type)
+        validateLink(id = null, type = newType, linkedAccountId = linkedAccountId)?.let { return Result.failure(it) }
         val id = accountDao.insert(
             AccountEntity(
                 name = trimmed,
@@ -589,6 +591,7 @@ class LedgerRepository(
                 // 결제일은 신용카드에만 뜻이 있다. 다른 종류로 만들면 버린다.
                 billingDay = billing?.day?.takeIf { newType.isCredit },
                 statementStartDay = billing?.storedStartDay?.takeIf { newType.isCredit },
+                linkedAccountId = linkedAccountId?.takeIf { newType == AccountType.CHECK_CARD },
             )
         )
         accountDao.replaceExclusions(id, performance?.excludedCategoryIds.orEmpty())
@@ -610,6 +613,7 @@ class LedgerRepository(
         parentId: Long? = null,
         performance: AccountPerformance? = null,
         billing: AccountBilling? = null,
+        linkedAccountId: Long? = null,
     ): Result<Unit> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
@@ -623,6 +627,7 @@ class LedgerRepository(
             return Result.failure(IllegalArgumentException("같은 이름이 이미 있습니다."))
         }
         val newType = typeUnder(parentId, type)
+        validateLink(id = id, type = newType, linkedAccountId = linkedAccountId)?.let { return Result.failure(it) }
         accountDao.update(
             current.copy(
                 name = trimmed,
@@ -640,15 +645,26 @@ class LedgerRepository(
                 // 신용카드가 아니게 바꾸면 결제일도 지운다. 남겨 두면 다시 신용카드로 바꿨을 때 예전 날이 살아난다.
                 billingDay = billing?.day?.takeIf { newType.isCredit },
                 statementStartDay = billing?.storedStartDay?.takeIf { newType.isCredit },
+                linkedAccountId = linkedAccountId?.takeIf { newType == AccountType.CHECK_CARD },
                 // 다른 상위로 옮기면 그 목록의 맨 끝에 넣는다. 예전 번호는 옮겨 간 곳에서 뜻이 없다.
                 sortOrder = if (parentId == current.parentId) current.sortOrder else accountDao.nextSortOrder(parentId),
             )
         )
+        // 계좌가 아니게 바꾸면 여기에 연결해 둔 체크카드는 돈을 빼 갈 곳이 없어진다. 연결을 끊는다.
+        if (current.type == AccountType.BANK && newType != AccountType.BANK) accountDao.clearLinks(id)
         // 상위의 종류를 바꾸면 하위도 따라간다. "체크카드" 아래 A카드만 "카드"로 남으면 안 된다.
         if (newType != current.type) accountDao.updateChildrenType(id, newType)
         // 실적을 없애면 뺄 카테고리도 지운다. 남겨 두면 나중에 실적을 다시 켰을 때 모르는 사이에 빠져 있다.
         accountDao.replaceExclusions(id, performance?.excludedCategoryIds.orEmpty())
         return Result.success(Unit)
+    }
+
+    /** 체크카드의 연결 계좌는 계좌여야 하고 자기 자신일 수 없다. */
+    private suspend fun validateLink(id: Long?, type: AccountType, linkedAccountId: Long?): Throwable? {
+        if (type != AccountType.CHECK_CARD || linkedAccountId == null) return null
+        if (linkedAccountId == id) return IllegalArgumentException("자기 자신과 연결할 수 없습니다.")
+        val linked = accountDao.findById(linkedAccountId)
+        return if (linked?.type != AccountType.BANK) IllegalArgumentException("연결 계좌는 계좌만 고를 수 있습니다.") else null
     }
 
     /** 수정 창을 열 때 채워 넣을 뺄 카테고리. */

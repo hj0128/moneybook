@@ -38,6 +38,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -87,7 +91,9 @@ import com.hj0128.moneybook.ui.designsystem.theme.paletteColorOrDefault
 import com.hj0128.moneybook.util.formatWon
 import com.hj0128.moneybook.util.withSubjectJosa
 
-private val accountTypes = listOf(AccountType.CASH, AccountType.BANK, AccountType.CARD, AccountType.CHECK_CARD)
+/** 종류 고르기의 큰 칸. 카드는 한 칸이고, 고르면 아래에서 신용/체크를 고른다. */
+private val accountKinds = listOf(AccountType.CASH, AccountType.BANK, AccountType.CARD, AccountType.POINT)
+private val cardTypes = listOf(AccountType.CARD, AccountType.CHECK_CARD)
 
 /**
  * 자산 관리: 상위 > 하위 자산을 보고 추가/수정/삭제하고, 순서를 바꾼다.
@@ -240,6 +246,7 @@ fun AccountManagerScreen(
         AccountEditDialog(
             target = target,
             expenseCategories = expenseCategories,
+            bankAccounts = nodes.flatMap { listOf(it.account) + it.children }.filter { it.type == AccountType.BANK },
             errorMessage = errorMessage,
             onDismiss = viewModel::dismissEdit,
             onSubmit = viewModel::submitEdit,
@@ -306,7 +313,7 @@ private fun ParentRow(
                     text = if (node.hasChildren) {
                         "하위 ${node.children.size}개 · ${node.totalBalance.formatWon()}"
                     } else {
-                        "${account.type.label} · ${account.balance.formatWon()}"
+                        account.typeAndBalance()
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -359,7 +366,7 @@ private fun ChildRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${account.type.label} · ${account.balance.formatWon()}",
+                    text = account.typeAndBalance(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -388,6 +395,44 @@ private fun LimitBar(account: AccountBalance) {
             modifier = Modifier.padding(start = 40.dp, end = Spacing.l, bottom = Spacing.m),
             showProgress = false,
         )
+    }
+}
+
+/**
+ * 체크카드의 연결 계좌 고르기. 누르면 계좌 목록이 펼쳐진다.
+ * 계좌가 하나도 없으면 고를 것이 없다고만 적는다.
+ */
+@Composable
+private fun LinkedAccountPicker(accounts: List<AccountBalance>, selectedId: Long?, onSelect: (Long?) -> Unit) {
+    if (accounts.isEmpty()) {
+        Text(
+            text = "연결할 계좌가 없습니다. 먼저 계좌를 만들어 주세요.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    var expanded by remember { mutableStateOf(false) }
+    val selected = accounts.firstOrNull { it.id == selectedId }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = selected?.name ?: "연결 안 함",
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("연결 안 함") }, onClick = { expanded = false; onSelect(null) })
+            accounts.forEach { account ->
+                DropdownMenuItem(
+                    text = { Text(account.name) },
+                    onClick = { expanded = false; onSelect(account.id) },
+                )
+            }
+        }
     }
 }
 
@@ -492,6 +537,7 @@ private fun EmptyChildren(parentName: String) {
 private fun AccountEditDialog(
     target: AccountEditTarget,
     expenseCategories: List<CategoryNode>,
+    bankAccounts: List<AccountBalance>,
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSubmit: (
@@ -503,6 +549,7 @@ private fun AccountEditDialog(
         parentId: Long?,
         performance: AccountPerformance?,
         billing: AccountBilling?,
+        linkedAccountId: Long?,
     ) -> Unit,
     onErrorShown: () -> Unit,
 ) {
@@ -556,6 +603,8 @@ private fun AccountEditDialog(
     val billingDay = billingDayText.toIntOrNull()?.takeIf { it in 1..31 }
     val statementStart = statementStartText.toIntOrNull()?.takeIf { it in 1..31 }
     val billingValid = !effectiveType.isCredit || billingDayText.isEmpty() || (billingDay != null && statementStart != null)
+    // 체크카드가 돈을 빼 갈 계좌. 안 고르면 예전처럼 카드 자체 잔액을 센다.
+    var linkedAccountId by remember(target) { mutableStateOf(existing?.linkedAccountId) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -594,16 +643,42 @@ private fun AccountEditDialog(
                     Spacer(Modifier.height(Spacing.l))
                     DialogLabel("종류")
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        accountTypes.forEachIndexed { index, option ->
+                        accountKinds.forEachIndexed { index, option ->
+                            val selected = if (option == AccountType.CARD) type.isCard else option == type
                             SegmentedButton(
-                                selected = option == type,
-                                onClick = { type = option },
-                                shape = SegmentedButtonDefaults.itemShape(index, accountTypes.size),
+                                selected = selected,
+                                // 카드를 다시 눌러도 신용/체크 고른 것은 그대로 둔다.
+                                onClick = { if (!(option == AccountType.CARD && type.isCard)) type = option },
+                                shape = SegmentedButtonDefaults.itemShape(index, accountKinds.size),
                             ) {
-                                Text(option.shortLabel)
+                                Text(if (option == AccountType.CARD) "카드" else option.label)
                             }
                         }
                     }
+                    if (type.isCard) {
+                        Spacer(Modifier.height(Spacing.s))
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            cardTypes.forEachIndexed { index, option ->
+                                SegmentedButton(
+                                    selected = option == type,
+                                    onClick = { type = option },
+                                    shape = SegmentedButtonDefaults.itemShape(index, cardTypes.size),
+                                ) {
+                                    Text(option.shortLabel)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (effectiveType == AccountType.CHECK_CARD) {
+                    Spacer(Modifier.height(Spacing.l))
+                    DialogLabel("연결 계좌")
+                    LinkedAccountPicker(
+                        accounts = bankAccounts.filter { it.id != existing?.id },
+                        selectedId = linkedAccountId,
+                        onSelect = { linkedAccountId = it },
+                    )
                 }
 
                 if (effectiveType.isCredit) {
@@ -801,6 +876,7 @@ private fun AccountEditDialog(
                             )
                         },
                         billingDay?.takeIf { effectiveType.isCredit }?.let { AccountBilling(it, statementStart ?: 1) },
+                        linkedAccountId.takeIf { effectiveType == AccountType.CHECK_CARD },
                     )
                 },
                 // 한도나 실적을 고르고 금액을 비워 두면 무엇을 셀지 정할 수 없다. 저장 전에 막는다.

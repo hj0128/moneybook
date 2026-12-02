@@ -68,6 +68,10 @@ interface AccountDao {
                a.statement_start_day AS statement_start_day,
                NULL AS billing_payment_day,
                0 AS billing_amount,
+               a.linked_account_id AS linked_account_id,
+               l.name AS linked_account_name,
+               -- 연결 계좌가 있는 체크카드는 자기 잔액이 없다. 쓴 돈은 아래에서 그 계좌 쪽에 더한다.
+               CASE WHEN a.linked_account_id IS NOT NULL THEN 0 ELSE
                a.initial_balance
                  + IFNULL((
                      SELECT SUM(CASE t.type WHEN 'INCOME' THEN t.amount ELSE -t.amount END)
@@ -76,9 +80,24 @@ interface AccountDao {
                  + IFNULL((
                      SELECT SUM(t.amount)
                      FROM transactions AS t WHERE t.to_account_id = a.id
-                   ), 0) AS balance
+                   ), 0)
+                 -- 이 계좌에 연결된 체크카드로 오간 돈
+                 + IFNULL((
+                     SELECT SUM(CASE t.type WHEN 'INCOME' THEN t.amount ELSE -t.amount END)
+                     FROM transactions AS t
+                     JOIN accounts AS c ON c.id = t.account_id
+                     WHERE c.linked_account_id = a.id
+                   ), 0)
+                 + IFNULL((
+                     SELECT SUM(t.amount)
+                     FROM transactions AS t
+                     JOIN accounts AS c ON c.id = t.to_account_id
+                     WHERE c.linked_account_id = a.id
+                   ), 0)
+               END AS balance
         FROM accounts AS a
         LEFT JOIN accounts AS p ON p.id = a.parent_id
+        LEFT JOIN accounts AS l ON l.id = a.linked_account_id
         ORDER BY COALESCE(p.sort_order, a.sort_order) ASC,
                  COALESCE(a.parent_id, a.id) ASC,
                  a.parent_id IS NOT NULL ASC,
@@ -234,6 +253,10 @@ interface AccountDao {
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    /** [accountId] 를 연결 계좌로 쓰던 체크카드의 연결을 끊는다. 계좌를 지우거나 계좌가 아니게 바꿀 때. */
+    @Query("UPDATE accounts SET linked_account_id = NULL WHERE linked_account_id = :accountId")
+    suspend fun clearLinks(accountId: Long)
+
     /** 같은 부모 밑에서 맨 뒤에 붙일 정렬값. */
     @Query(
         """
@@ -275,6 +298,7 @@ interface AccountDao {
      */
     @Transaction
     suspend fun deleteWithReassign(accountId: Long, toId: Long?) {
+        clearLinks(accountId)
         if (toId == null) {
             deleteById(accountId)
             return

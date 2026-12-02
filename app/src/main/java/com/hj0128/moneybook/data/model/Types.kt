@@ -27,34 +27,40 @@ enum class TransactionType {
 }
 
 /**
- * 자산 종류.
+ * 자산 종류. 돈이 어디에 있는지(형태)로 나눈다: 현금 · 계좌 · 카드 · 포인트.
  *
- * CARD 는 신용카드다. 예전에는 카드 한 가지였는데, 결제일에 몰아서 빠져나가는 신용카드와
- * 통장에서 바로 빠지는 체크카드는 챙길 것이 달라 나눴다. 이미 저장된 CARD 는 그대로 신용카드가 된다.
+ * BANK 는 계좌다. 은행만이 아니라 증권사 CMA 같은 통장도 들어가서 "은행" 대신 "계좌"라고 부른다.
+ * CARD 는 신용카드다. 결제일에 몰아서 빠져나가는 신용카드와 통장에서 바로 빠지는 체크카드는
+ * 챙길 것이 달라 나눴다. 이미 저장된 CARD 는 그대로 신용카드가 된다.
+ * POINT 는 페이 충전금·복지포인트·상품권처럼 미리 넣어 두고 쓰는 돈이다. 지갑 현금과 섞이지 않게 따로 둔다.
  */
 enum class AccountType {
     CASH,
     BANK,
     CARD,
-    CHECK_CARD;
+    CHECK_CARD,
+    POINT;
 
     val label: String
         get() = when (this) {
             CASH -> "현금"
-            BANK -> "은행"
+            BANK -> "계좌"
             CARD -> "신용카드"
             CHECK_CARD -> "체크카드"
+            POINT -> "포인트"
         }
 
-    /** 종류 고르는 버튼용 짧은 이름. 네 칸에 "신용카드"를 다 적으면 글자가 잘린다. */
+    /** 카드 안에서 신용/체크를 고르는 버튼용 짧은 이름. */
     val shortLabel: String
         get() = when (this) {
-            CASH -> "현금"
-            BANK -> "은행"
             CARD -> "신용"
             CHECK_CARD -> "체크"
+            else -> label
         }
 
     /** 결제일에 몰아서 내는 카드인지. 결제일·결제 예정액은 이 종류에만 있다. */
     val isCredit: Boolean get() = this == CARD
+
+    /** 카드(신용·체크)인지. 종류 고르기에서는 둘을 "카드" 한 칸으로 묶는다. */
+    val isCard: Boolean get() = this == CARD || this == CHECK_CARD
 }

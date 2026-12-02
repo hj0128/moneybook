@@ -183,20 +183,22 @@ class AccountManagerViewModel(
         parentId: Long?,
         performance: AccountPerformance?,
         billing: AccountBilling?,
+        linkedAccountId: Long?,
     ) {
         val target = _editTarget.value ?: return
         viewModelScope.launch {
             val result = when (target) {
                 AccountEditTarget.NewTopLevel -> repository.addAccount(
                     name, type, colorArgb, initialBalance, limit, parentId = null, performance = performance, billing = billing,
+                    linkedAccountId = linkedAccountId,
                 ).map { }
 
                 is AccountEditTarget.NewChild -> repository.addAccount(
-                    name, type, colorArgb, initialBalance, limit, target.parent.id, performance, billing,
+                    name, type, colorArgb, initialBalance, limit, target.parent.id, performance, billing, linkedAccountId,
                 ).map { }
 
                 is AccountEditTarget.Edit -> repository.updateAccount(
-                    target.account.id, name, type, colorArgb, initialBalance, limit, parentId, performance, billing,
+                    target.account.id, name, type, colorArgb, initialBalance, limit, parentId, performance, billing, linkedAccountId,
                 )
             }
             result
