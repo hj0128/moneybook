@@ -60,6 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
+import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.ui.designsystem.component.BenefitCard
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
@@ -208,6 +210,10 @@ fun CategoryDetailScreen(
             if (state.isEmpty) {
                 state.account?.let { account ->
                     BenefitCard(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+                    BillingLine(account)
+                    // 내역이 없는 달에도 한도·실적은 지금 주기 기준이라 그대로 보여준다.
+                    if (account.hasLimit) LimitGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+                    if (account.hasPerformance) PerformanceGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
                 }
                 CategoryDetailHeader(state)
                 EmptyPlaceholder("${state.period.label}에는\n${state.categoryName} 내역이 없습니다.")
@@ -219,6 +225,7 @@ fun CategoryDetailScreen(
                     state.account?.let { account ->
                         item(key = "benefit") {
                             BenefitCard(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+                            BillingLine(account)
                         }
                     }
                     item(key = "summary") {
@@ -378,7 +385,7 @@ private fun CategoryDetailHeader(state: CategoryDetailUiState) {
                 .padding(vertical = Spacing.l),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            HeaderItem("합계", state.total.formatWon(), totalColor)
+            HeaderItem("총액", state.total.formatWon(), totalColor)
             HeaderItem("건수", "${state.entryCount}건", MaterialTheme.colorScheme.onSurface)
             HeaderItem(
                 label = state.averageLabel,
@@ -730,5 +737,28 @@ private fun HeaderItem(label: String, value: String, color: Color) {
             style = MaterialTheme.typography.titleMedium,
             color = color,
         )
+    }
+}
+
+/**
+ * 신용카드의 다음 결제. "12월 14일 결제 · 1,203,400원".
+ * 보고 있는 기간과 상관없이 늘 다음 결제일 기준이다. 통장에 얼마를 남겨 둬야 하는지가 카드에서 가장 먼저 궁금하다.
+ */
+@Composable
+private fun BillingLine(account: AccountBalance) {
+    val date = account.billingPaymentDate?.takeIf { account.hasBilling } ?: return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "${date.monthValue}월 ${date.dayOfMonth}일 결제",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(account.billingAmount.formatWon(), style = MaterialTheme.typography.moneyTitle)
     }
 }

@@ -166,6 +166,23 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun 하위_자산은_상위로_올라와_목록_뒤에_붙는다() {
+        helper.createDatabase(DB, 17).use { db ->
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) VALUES (1, '통장', 'BANK', 0, 0, 0)")
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) VALUES (2, '현금', 'CASH', 0, 0, 1)")
+            db.execSQL(
+                "INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order, parent_id) " +
+                    "VALUES (3, '비상금', 'BANK', 0, 0, 0, 1)"
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 18, true, *ALL_MIGRATIONS).use { db ->
+            assertEquals(0L, db.longOf("SELECT COUNT(*) FROM accounts WHERE parent_id IS NOT NULL"))
+            assertEquals(listOf("통장", "현금", "비상금"), db.strings("SELECT name FROM accounts ORDER BY sort_order, id"))
+        }
+    }
+
     private fun SupportSQLiteDatabase.longOf(sql: String): Long =
         query(sql).use { it.moveToFirst(); it.getLong(0) }
 

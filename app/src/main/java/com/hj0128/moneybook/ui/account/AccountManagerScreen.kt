@@ -96,10 +96,10 @@ private val accountKinds = listOf(AccountType.CASH, AccountType.BANK, AccountTyp
 private val cardTypes = listOf(AccountType.CARD, AccountType.CHECK_CARD)
 
 /**
- * 자산 관리: 상위 > 하위 자산을 보고 추가/수정/삭제하고, 순서를 바꾼다.
+ * 자산 관리: 자산을 보고 추가/수정/삭제하고, 순서를 바꾼다.
  *
- * 카테고리 관리와 같은 모양이다. 상위 줄을 누르면 하위로 들어가고, 수정은 연필로 한다.
- * 자산도 카테고리처럼 두 단계라서, 같은 구조를 다른 손놀림으로 다루게 하지 않는다.
+ * 한 줄짜리 목록이다. 줄을 누르면 그 자산의 상세(혜택·결제 예정·한도·실적·내역)로 가고, 수정은 연필로 한다.
+ * 예전에는 상위 > 하위 두 단계였지만, 체크카드는 연결 계좌로, 카드별 합계는 통계로 보게 되어 단계를 없앴다.
  *
  * 여기서 정한 순서가 내역을 적을 때 결제수단이 놓이는 순서다. 자주 쓰는 것을 앞에 두면
  * 매번 찾아 누르는 손이 줄어든다.
@@ -109,74 +109,45 @@ private val cardTypes = listOf(AccountType.CARD, AccountType.CHECK_CARD)
 fun AccountManagerScreen(
     // 하단 바의 '자산' 탭으로 열리면 돌아갈 곳이 없어 비워 둔다.
     onBack: (() -> Unit)?,
+    onOpenAccount: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AccountManagerViewModel = viewModel(factory = AccountManagerViewModel.factory()),
 ) {
     val nodes by viewModel.nodes.collectAsStateWithLifecycle()
-    val openParent by viewModel.openParent.collectAsStateWithLifecycle()
+    val accounts = nodes.flatMap { listOf(it.account) + it.children }
     val editTarget by viewModel.editTarget.collectAsStateWithLifecycle()
     val deleteTarget by viewModel.deleteTarget.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val reorderDraft by viewModel.reorderDraft.collectAsStateWithLifecycle()
     val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
 
-    // 뒤로가기는 한 겹씩만 벗긴다. 순서 변경 중이면 모드만 끝내고, 하위를 보는 중이면 상위 목록으로.
+    // 순서 변경 중이면 뒤로가기는 모드만 끝낸다.
     BackHandler(enabled = reorderDraft != null) { viewModel.stopReorder() }
-    BackHandler(enabled = reorderDraft == null && openParent != null) { viewModel.closeParent() }
 
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (reorderDraft != null || openParent != null || onBack != null) {
-                        IconButton(
-                            onClick = {
-                                when {
-                                    reorderDraft != null -> viewModel.stopReorder()
-                                    openParent != null -> viewModel.closeParent()
-                                    else -> onBack?.invoke()
-                                }
-                            },
-                        ) {
+                    if (reorderDraft != null || onBack != null) {
+                        IconButton(onClick = { if (reorderDraft != null) viewModel.stopReorder() else onBack?.invoke() }) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "뒤로")
                         }
                     }
                 },
-                title = {
-                    val parent = openParent
-                    when {
-                        reorderDraft != null -> Text("순서 변경")
-                        parent == null -> Text("자산")
-                        else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(parent.account.colorArgb)),
-                            )
-                            Spacer(Modifier.width(Spacing.s))
-                            Text(parent.account.name)
-                        }
-                    }
-                },
+                title = { Text(if (reorderDraft != null) "순서 변경" else "자산") },
                 actions = {
                     if (reorderDraft != null) {
                         TextButton(onClick = viewModel::stopReorder) { Text("완료") }
-                    } else if (canReorder(openParent, nodes)) {
+                    } else if (accounts.size >= 2) {
+                        // 하나뿐이면 순서라는 게 없다. 눌러도 아무 일 없는 버튼은 두지 않는다.
                         IconButton(onClick = viewModel::startReorder) {
                             Icon(Icons.Rounded.SwapVert, contentDescription = "순서 변경")
                         }
                     }
                     // 순서를 바꾸는 중에는 추가 버튼을 감춘다. 목록이 바뀌면 끌던 자리가 어긋난다.
                     if (reorderDraft == null) {
-                        val parent = openParent
-                        AddActionButton(
-                            contentDescription = if (parent == null) "자산 추가" else "하위 자산 추가",
-                            onClick = {
-                                if (parent == null) viewModel.startAddTopLevel() else viewModel.startAddChild(parent.account)
-                            },
-                        )
+                        AddActionButton(contentDescription = "자산 추가", onClick = viewModel::startAddTopLevel)
                     }
                 },
             )
@@ -187,7 +158,6 @@ fun AccountManagerScreen(
                 .padding(innerPadding)
                 .fillMaxSize(),
         ) {
-            val parent = openParent
             val draft = reorderDraft
             if (draft != null) {
                 ReorderableList(
@@ -200,40 +170,14 @@ fun AccountManagerScreen(
                 ) { account ->
                     ReorderRow(account = account)
                 }
-            } else if (parent == null) {
-                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
-                    items(nodes, key = { it.account.id }) { node ->
-                        ParentRow(
-                            node = node,
-                            onOpen = { viewModel.openParent(node.account.id) },
-                            onEdit = { viewModel.startEdit(node.account) },
-                            onDelete = { viewModel.startDelete(node.account) },
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                }
-            } else if (parent.children.isEmpty()) {
-                // 카드에 들어오면 맨 위에 혜택부터. 하위 자산이 없는 카드가 대부분이라 여기서도 보여준다.
-                BenefitCard(
-                    account = parent.account,
-                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
-                )
-                CardGauges(parent.account)
-                EmptyChildren(parentName = parent.account.name)
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
-                    item(key = "benefit") {
-                        BenefitCard(
-                            account = parent.account,
-                            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
-                        )
-                        CardGauges(parent.account)
-                    }
-                    items(parent.children, key = { it.id }) { child ->
-                        ChildRow(
-                            account = child,
-                            onEdit = { viewModel.startEdit(child) },
-                            onDelete = { viewModel.startDelete(child) },
+                    items(accounts, key = { it.id }) { account ->
+                        AccountRow(
+                            account = account,
+                            onOpen = { onOpenAccount(account.id) },
+                            onEdit = { viewModel.startEdit(account) },
+                            onDelete = { viewModel.startDelete(account) },
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
@@ -246,7 +190,7 @@ fun AccountManagerScreen(
         AccountEditDialog(
             target = target,
             expenseCategories = expenseCategories,
-            bankAccounts = nodes.flatMap { listOf(it.account) + it.children }.filter { it.type == AccountType.BANK },
+            bankAccounts = accounts.filter { it.type == AccountType.BANK },
             errorMessage = errorMessage,
             onDismiss = viewModel::dismissEdit,
             onSubmit = viewModel::submitEdit,
@@ -264,28 +208,18 @@ fun AccountManagerScreen(
     }
 }
 
-/** 옮길 것이 하나뿐이면 순서라는 게 없다. 눌러도 아무 일 없는 버튼은 두지 않는다. */
-private fun canReorder(openParent: AccountNode?, nodes: List<AccountNode>): Boolean =
-    if (openParent == null) nodes.size >= 2 else openParent.children.size >= 2
-
-/**
- * 상위 자산 한 줄. 카테고리 관리의 대분류 줄과 같은 모양이다.
- *
- * 줄을 누르면 하위로 들어간다. 수정은 연필로만 한다. 줄 탭이 수정이면 하위를 보러 들어갈 길이 없어진다.
- * 하위가 있으면 잔액은 하위까지 합친 값이다. 이걸 보려고 묶는 것이다.
- */
+/** 자산 한 줄. 줄을 누르면 상세로 가고, 수정은 연필로만 한다. */
 @Composable
-private fun ParentRow(
-    node: AccountNode,
+private fun AccountRow(
+    account: AccountBalance,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val account = node.account
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "${account.name} 하위 자산 보기", onClick = onOpen),
+            .clickable(onClickLabel = "${account.name} 자세히 보기", onClick = onOpen),
     ) {
         Row(
             modifier = Modifier
@@ -310,11 +244,7 @@ private fun ParentRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (node.hasChildren) {
-                        "하위 ${node.children.size}개 · ${node.totalBalance.formatWon()}"
-                    } else {
-                        account.typeAndBalance()
-                    },
+                    text = account.typeAndBalance(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -327,51 +257,6 @@ private fun ParentRow(
                 tint = MaterialTheme.colorScheme.outline,
             )
             Spacer(Modifier.width(Spacing.s))
-        }
-        LimitBar(account)
-    }
-}
-
-/** 하위 자산 한 줄. 더 들어갈 곳이 없으므로 줄 탭이 수정이다(카테고리 소분류 줄과 같다). */
-@Composable
-private fun ChildRow(
-    account: AccountBalance,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "${account.name} 수정", onClick = onEdit),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.l, end = Spacing.xs)
-                .heightIn(min = 64.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(Color(account.colorArgb)),
-            )
-            Spacer(Modifier.width(Spacing.m))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = account.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = account.typeAndBalance(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            RowActions(name = account.name, onEdit = onEdit, onDelete = onDelete)
         }
         LimitBar(account)
     }
@@ -436,36 +321,6 @@ private fun LinkedAccountPicker(accounts: List<AccountBalance>, selectedId: Long
     }
 }
 
-/**
- * 카드에 들어갔을 때 혜택 상자 아래의 한도·실적 막대. 목록에서 뺀 "1단계 달성 · 129,400원 남음"까지 여기서 보여준다.
- */
-@Composable
-private fun CardGauges(account: AccountBalance) {
-    // 신용카드면 다음에 낼 돈부터. 통장에 얼마를 남겨 둬야 하는지가 카드에서 가장 먼저 궁금하다.
-    account.billingPaymentDate?.takeIf { account.hasBilling }?.let { date ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.l, vertical = Spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "${date.monthValue}월 ${date.dayOfMonth}일 결제",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Text(account.billingAmount.formatWon(), style = MaterialTheme.typography.moneyTitle)
-        }
-    }
-    if (account.hasLimit) {
-        LimitGauge(account = account, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
-    }
-    if (account.hasPerformance) {
-        PerformanceGauge(account = account, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
-    }
-}
-
 @Composable
 private fun RowActions(name: String, onEdit: () -> Unit, onDelete: () -> Unit) {
     IconButton(onClick = onEdit) {
@@ -514,21 +369,6 @@ private fun ReorderRow(account: AccountBalance) {
             text = account.type.label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun EmptyChildren(parentName: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = "$parentName 안에 하위 자산이 없습니다.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
         )
     }
 }
@@ -595,8 +435,7 @@ private fun AccountEditDialog(
     var pickingExclusions by remember(target) { mutableStateOf(false) }
     // 상위는 수정 창에서 바꾸지 않는다. 카테고리 소분류처럼 들어온 자리가 곧 자리다.
     val parentId = existing?.parentId
-    // 하위 자산은 상위의 종류를 따른다. 결제일 칸을 보일지도 실제로 저장될 종류로 정한다.
-    val effectiveType = (target as? AccountEditTarget.NewChild)?.parent?.type ?: type
+    val effectiveType = type
     // 결제일은 비워 둘 수 있다(결제 예정액을 안 본다). 적었으면 1~31.
     var billingDayText by remember(target) { mutableStateOf(existing?.billingDay?.toString().orEmpty()) }
     var statementStartText by remember(target) {
@@ -614,7 +453,6 @@ private fun AccountEditDialog(
             Text(
                 when (target) {
                     AccountEditTarget.NewTopLevel -> "자산 추가"
-                    is AccountEditTarget.NewChild -> "${target.parent.name} 안에 하위 자산 추가"
                     is AccountEditTarget.Edit -> "자산 수정"
                 }
             )
@@ -639,9 +477,7 @@ private fun AccountEditDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // 하위 자산은 상위의 종류를 따른다. 체크카드 아래에서 현금/은행을 고르라고 하면 이상하다.
-                val underParent = target is AccountEditTarget.NewChild || parentId != null
-                if (!underParent) {
+                run {
                     Spacer(Modifier.height(Spacing.l))
                     DialogLabel("종류")
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {

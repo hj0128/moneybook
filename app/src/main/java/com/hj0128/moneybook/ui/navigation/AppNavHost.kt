@@ -277,7 +277,15 @@ private fun AppNavGraph(
             CategoryManagerScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.ACCOUNT_MANAGER) {
-            AccountManagerScreen(onBack = null)
+            AccountManagerScreen(
+                onBack = null,
+                // 통계에서 결제수단을 눌렀을 때와 같은 상세. 이번 달 지출부터 보여준다.
+                onOpenAccount = { id ->
+                    navController.navigate(
+                        Routes.accountDetail(id, TransactionType.EXPENSE, LedgerPeriod.Month(YearMonth.now())),
+                    )
+                },
+            )
         }
         composable(Routes.BACKUP) {
             BackupScreen(onBack = { navController.popBackStack() })

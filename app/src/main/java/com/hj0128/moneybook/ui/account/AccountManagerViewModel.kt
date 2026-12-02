@@ -28,9 +28,6 @@ sealed interface AccountEditTarget {
     /** 새 상위 자산. */
     data object NewTopLevel : AccountEditTarget
 
-    /** [parent] 밑에 새 하위 자산. */
-    data class NewChild(val parent: AccountBalance) : AccountEditTarget
-
     /** 기존 자산 수정. [excludedCategoryIds] 는 저장된 "실적에서 뺄 카테고리"다. */
     data class Edit(
         val account: AccountBalance,
@@ -74,23 +71,6 @@ class AccountManagerViewModel(
             initialValue = emptyList(),
         )
 
-    /** 열어 둔 상위 자산. null 이면 상위 목록을 보는 중이다. */
-    private val _openParentId = MutableStateFlow<Long?>(null)
-
-    /**
-     * 열어 둔 상위 자산.
-     *
-     * 목록에서 찾아 쓰므로, 그 자산이 지워지면 자연히 null 이 되어 상위 목록으로 돌아온다.
-     */
-    val openParent: StateFlow<AccountNode?> =
-        combine(nodes, _openParentId) { list, id ->
-            list.firstOrNull { it.account.id == id }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = null,
-        )
-
     /** 실적에서 뺄 카테고리를 고를 때 보여 줄 지출 카테고리. 실적은 쓴 돈만 세니 수입 카테고리는 없다. */
     val expenseCategories: StateFlow<List<CategoryNode>> =
         repository.observeCategoryTree(TransactionType.EXPENSE).stateIn(
@@ -117,19 +97,9 @@ class AccountManagerViewModel(
     private val _reorderDraft = MutableStateFlow<List<AccountBalance>?>(null)
     val reorderDraft: StateFlow<List<AccountBalance>?> = _reorderDraft.asStateFlow()
 
-    fun openParent(accountId: Long) {
-        _openParentId.value = accountId
-        stopReorder()
-    }
-
-    fun closeParent() {
-        _openParentId.value = null
-        stopReorder()
-    }
-
-    /** 지금 보고 있는 목록(상위 목록이거나 열어 둔 상위의 하위)의 순서를 바꾸기 시작한다. */
+    /** 자산 순서를 바꾸기 시작한다. */
     fun startReorder() {
-        _reorderDraft.value = openParent.value?.children ?: nodes.value.map { it.account }
+        _reorderDraft.value = nodes.value.flatMap { listOf(it.account) + it.children }
     }
 
     fun moveInDraft(from: Int, to: Int) {
@@ -150,10 +120,6 @@ class AccountManagerViewModel(
 
     fun startAddTopLevel() {
         _editTarget.value = AccountEditTarget.NewTopLevel
-    }
-
-    fun startAddChild(parent: AccountBalance) {
-        _editTarget.value = AccountEditTarget.NewChild(parent)
     }
 
     fun startEdit(account: AccountBalance) {
@@ -191,10 +157,6 @@ class AccountManagerViewModel(
                 AccountEditTarget.NewTopLevel -> repository.addAccount(
                     name, type, colorArgb, initialBalance, limit, parentId = null, performance = performance, billing = billing,
                     linkedAccountId = linkedAccountId,
-                ).map { }
-
-                is AccountEditTarget.NewChild -> repository.addAccount(
-                    name, type, colorArgb, initialBalance, limit, target.parent.id, performance, billing, linkedAccountId,
                 ).map { }
 
                 is AccountEditTarget.Edit -> repository.updateAccount(
