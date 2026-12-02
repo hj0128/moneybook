@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.component.PillToggle
 import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
 import com.hj0128.moneybook.ui.designsystem.theme.moneyHero
 import com.hj0128.moneybook.ui.designsystem.theme.moneyCaption
@@ -103,37 +104,27 @@ fun CategoryTab(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // 무엇으로 묶을지가 가장 큰 갈래라 맨 위에 둔다. 그 아래가 수입/지출, 그 아래가 기간이다.
-        SingleChoiceSegmentedButtonRow(
+        // 무엇으로 묶을지(왼쪽)와 수입/지출(오른쪽)을 한 줄에. 둘 다 "무엇을 볼지"라 나란히 둔다.
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = Spacing.xs),
+                .padding(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = Spacing.s),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
-            breakdownBases.forEachIndexed { index, basis ->
-                SegmentedButton(
-                    selected = basis == state.basis,
-                    onClick = { viewModel.selectCategoryBasis(basis) },
-                    shape = SegmentedButtonDefaults.itemShape(index, breakdownBases.size),
-                ) {
-                    Text(basis.label)
-                }
-            }
-        }
-
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.l, end = Spacing.l, top = Spacing.xs, bottom = Spacing.s),
-        ) {
-            breakdownTypes.forEachIndexed { index, type ->
-                SegmentedButton(
-                    selected = type == state.type,
-                    onClick = { viewModel.selectCategoryType(type) },
-                    shape = SegmentedButtonDefaults.itemShape(index, breakdownTypes.size),
-                ) {
-                    Text(type.label)
-                }
-            }
+            PillToggle(
+                options = breakdownBases,
+                selected = state.basis,
+                onSelect = viewModel::selectCategoryBasis,
+                label = { it.label },
+                modifier = Modifier.weight(1.3f),
+            )
+            PillToggle(
+                options = breakdownTypes,
+                selected = state.type,
+                onSelect = viewModel::selectCategoryType,
+                label = { it.label },
+                modifier = Modifier.weight(1f),
+            )
         }
 
         Row(
