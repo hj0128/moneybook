@@ -416,41 +416,26 @@ private fun NoteLine(lead: String, trail: String, trailColor: Color?) {
 }
 
 /**
- * 통계 맨 위 요약 카드. 어떤 버튼(카테고리/결제수단, 지출/수입, 월/년/기간)을 눌러도 같은 모양이다.
- * 위에 합계를 크게, 아래 두 칸은 그 화면에서 합계 다음으로 궁금한 것.
- * - 카테고리 지출에 예산이 있으면: 예산 | 남음(초과). 합계 - 예산 이 그대로 초과다
- * - 결제수단 지출에 결제일 적은 신용카드가 있으면: 결제 예정 | 다음 결제
- * - 그 밖: 건수 | 하루(월) 평균. 카테고리 상세 위 카드와 같은 값이다
+ * 통계 맨 위 요약 카드. 어떤 버튼(카테고리/결제수단, 지출/수입, 월/년/기간)을 눌러도 같은 자리, 같은 모양이다.
+ * 합계를 크게 적고, 카테고리 지출에 예산이 있을 때만 아래에 예산 | 남음(초과)을 둔다.
+ * 남음(초과)은 위 합계에서 예산을 뺀 값이라 눈으로 셈이 맞는다.
+ *
+ * 결제 예정은 여기 두지 않는다. 카드마다 결제일이 달라 한데 더하면 언제 내는 돈인지 알 수 없다. 카드 줄마다 적는다.
  */
 @Composable
 private fun StatsSummaryCard(state: CategoryUiState, onOpenBudget: () -> Unit) {
     val expense = LocalLedgerColors.current.expense
     val onSurface = MaterialTheme.colorScheme.onSurface
-    val isExpense = state.type == TransactionType.EXPENSE
-    val budget = state.budgetTotalForSum?.takeIf { isExpense && state.basis == BreakdownBasis.CATEGORY }
-    val billing = state.limitAccounts.filter { it.hasBilling }
-        .takeIf { isExpense && state.basis == BreakdownBasis.ACCOUNT && it.isNotEmpty() }
-    val cells: List<Triple<String, String, Color>> = when {
-        budget != null -> {
-            val remaining = budget - state.sum
-            listOf(
-                Triple("예산", budget.formatWon(), onSurface),
-                if (remaining < 0) Triple("초과", (-remaining).formatWon(), expense)
-                else Triple("남음", remaining.formatWon(), onSurface),
-            )
-        }
-        billing != null -> {
-            val next = billing.mapNotNull { it.billingPaymentDate }.min()
-            listOf(
-                Triple("결제 예정", billing.sumOf { it.billingAmount }.formatWon(), onSurface),
-                Triple("다음 결제", "${next.monthValue}/${next.dayOfMonth}", onSurface),
-            )
-        }
-        else -> listOf(
-            Triple("건수", "${state.entryCount}건", onSurface),
-            Triple(state.period.averageLabel, state.period.averageOf(state.sum).formatWon(), onSurface),
+    val budget = state.budgetTotalForSum
+        ?.takeIf { state.type == TransactionType.EXPENSE && state.basis == BreakdownBasis.CATEGORY }
+    val cells: List<Triple<String, String, Color>> = budget?.let {
+        val remaining = it - state.sum
+        listOf(
+            Triple("예산", it.formatWon(), onSurface),
+            if (remaining < 0) Triple("초과", (-remaining).formatWon(), expense)
+            else Triple("남음", remaining.formatWon(), onSurface),
         )
-    }
+    }.orEmpty()
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -467,12 +452,14 @@ private fun StatsSummaryCard(state: CategoryUiState, onOpenBudget: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(text = state.sum.formatWon(), style = MaterialTheme.typography.moneyHero, maxLines = 1)
-            Spacer(Modifier.height(Spacing.m))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
-                cells.forEach { (label, value, color) ->
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(value, style = MaterialTheme.typography.moneyTitle, color = color, maxLines = 1)
+            if (cells.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.m))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                    cells.forEach { (label, value, color) ->
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(value, style = MaterialTheme.typography.moneyTitle, color = color, maxLines = 1)
+                        }
                     }
                 }
             }
