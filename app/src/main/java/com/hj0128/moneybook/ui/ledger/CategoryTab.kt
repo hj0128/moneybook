@@ -29,6 +29,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -50,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.hj0128.moneybook.ui.designsystem.component.PillToggle
 import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
 import com.hj0128.moneybook.ui.designsystem.theme.moneyHero
 import com.hj0128.moneybook.ui.designsystem.theme.moneyCaption
@@ -104,28 +106,20 @@ fun CategoryTab(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // 무엇으로 묶을지(왼쪽)와 수입/지출(오른쪽)을 한 줄에. 둘 다 "무엇을 볼지"라 나란히 둔다.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = Spacing.s),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        ) {
-            PillToggle(
-                options = breakdownBases,
-                selected = state.basis,
-                onSelect = viewModel::selectCategoryBasis,
-                label = { it.label },
-                modifier = Modifier.weight(1.3f),
-            )
-            PillToggle(
-                options = breakdownTypes,
-                selected = state.type,
-                onSelect = viewModel::selectCategoryType,
-                label = { it.label },
-                modifier = Modifier.weight(1f),
-            )
+        // 내역 탭과 같은 틀: 보기 방식 탭(일별/월별 ↔ 카테고리/결제수단) → 요약 카드 →
+        // 한 줄에 왼쪽은 고르는 칩(전체/수입/지출 ↔ 지출/수입), 오른쪽은 보조 버튼.
+        PrimaryTabRow(selectedTabIndex = breakdownBases.indexOf(state.basis).coerceAtLeast(0)) {
+            breakdownBases.forEach { basis ->
+                Tab(
+                    selected = basis == state.basis,
+                    onClick = { viewModel.selectCategoryBasis(basis) },
+                    text = { Text(basis.label) },
+                )
+            }
         }
+
+        // 내역 탭처럼 탭 아래 바로 요약 카드. 어떤 버튼을 눌러도 같은 카드이고, 합계는 여기 한 번만 적는다.
+        StatsSummaryCard(state = state, onOpenBudget = onOpenBudget)
 
         Row(
             modifier = Modifier
@@ -133,6 +127,16 @@ fun CategoryTab(
                 .padding(start = Spacing.l, end = Spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                breakdownTypes.forEach { type ->
+                    FilterChip(
+                        selected = type == state.type,
+                        onClick = { viewModel.selectCategoryType(type) },
+                        label = { Text(type.label) },
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
             PeriodModeSelector(
                 selected = state.period.mode,
                 onSelect = { mode ->
@@ -140,7 +144,6 @@ fun CategoryTab(
                     if (mode == PeriodMode.RANGE) pickingRange = true else viewModel.selectCategoryMode(mode)
                 },
             )
-            Spacer(Modifier.weight(1f))
             SortSelector(
                 selected = state.sortOrder,
                 onSelect = viewModel::selectCategorySortOrder,
@@ -162,10 +165,6 @@ fun CategoryTab(
         }
 
         LazyColumn(state = listState, contentPadding = PaddingValues(bottom = Spacing.xl)) {
-            // 어떤 버튼을 눌러도 맨 위는 같은 카드다. 합계는 여기 한 번만 적는다.
-            item(key = "summary") {
-                StatsSummaryCard(state = state, onOpenBudget = onOpenBudget)
-            }
             if (state.isEmpty) {
                 item(key = "empty") {
                     Text(
@@ -208,7 +207,8 @@ fun CategoryTab(
 }
 
 /**
- * 한 달씩 볼지, 한 해를 통째로 볼지, 날짜를 직접 고를지. 일별 탭의 전체/수입/지출 칩과 같은 자리, 같은 모양이다.
+ * 한 달씩 볼지, 한 해를 통째로 볼지, 날짜를 직접 고를지. 정렬 버튼과 같은 모양의 펼침 메뉴다.
+ * 칩 셋을 늘어놓으면 지출/수입 칩과 한 줄에 들어가지 않는다.
  *
  * 년을 고르면 상단 제목과 화살표도 한 해 단위로 바뀐다. 기간을 고르면 그 기간 길이만큼 움직인다.
  */
@@ -217,13 +217,31 @@ private fun PeriodModeSelector(
     selected: PeriodMode,
     onSelect: (PeriodMode) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        PeriodMode.entries.forEach { mode ->
-            FilterChip(
-                selected = mode == selected,
-                onClick = { onSelect(mode) },
-                label = { Text(mode.label) },
-            )
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier.semantics { contentDescription = "보는 기간 ${selected.label}. 눌러서 변경" },
+        ) {
+            Icon(imageVector = Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(Spacing.xs))
+            Text(text = selected.label, style = MaterialTheme.typography.labelLarge)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            PeriodMode.entries.forEach { mode ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = mode.label,
+                            fontWeight = if (mode == selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(mode)
+                    },
+                )
+            }
         }
     }
 }
