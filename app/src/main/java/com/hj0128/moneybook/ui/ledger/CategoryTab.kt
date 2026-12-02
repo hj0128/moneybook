@@ -47,8 +47,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
+import com.hj0128.moneybook.ui.designsystem.theme.moneyHero
 import com.hj0128.moneybook.ui.designsystem.theme.moneyCaption
 import com.hj0128.moneybook.ui.designsystem.component.animatedFraction
 import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
@@ -136,28 +139,6 @@ fun CategoryTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.l, vertical = Spacing.xs),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "${state.type.label} 합계",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = state.sum.formatWon(),
-                style = MaterialTheme.typography.titleMedium,
-                color = when (state.type) {
-                    TransactionType.INCOME -> ledgerColors.income
-                    else -> ledgerColors.expense
-                },
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
                 .padding(start = Spacing.l, end = Spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -189,38 +170,46 @@ fun CategoryTab(
             )
         }
 
-        if (state.isEmpty) {
-            EmptyPlaceholder("${state.period.thisLabel}에는 ${state.type.label} 내역이 없습니다.")
-        } else {
-            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = Spacing.xl)) {
-                if (state.showsBudget) {
-                    item(key = "budget") {
-                        BudgetCard(state = state, onClick = onOpenBudget)
-                    }
-                }
-                items(state.totals, key = { "${state.basis}-${it.categoryId}" }) { item ->
-                    CategoryRow(
-                        item = item,
-                        ratio = state.ratioOf(item),
-                        limit = state.limitOf(item),
-                        budget = state.budgetOf(item),
-                        onClick = {
-                            when (state.basis) {
-                                BreakdownBasis.CATEGORY -> onOpenCategory(item.categoryId)
-                                BreakdownBasis.ACCOUNT -> onOpenAccount(item.categoryId)
-                            }
-                        },
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = Spacing.xl)) {
+            // 어떤 버튼을 눌러도 맨 위는 같은 카드다. 합계는 여기 한 번만 적는다.
+            item(key = "summary") {
+                StatsSummaryCard(state = state, onOpenBudget = onOpenBudget)
+            }
+            if (state.isEmpty) {
+                item(key = "empty") {
+                    Text(
+                        text = "${state.period.thisLabel}에는 ${state.type.label} 내역이 없습니다.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Spacing.xxl),
                     )
                 }
-                // 미분류는 항상 맨 아래. 정리해야 할 것이지 카테고리가 아니다.
-                if (!state.uncategorized.isEmpty) {
-                    item(key = "uncategorized") {
-                        UncategorizedRow(
-                            total = state.uncategorized,
-                            ratio = state.ratioOf(state.uncategorized.total),
-                            onClick = onOpenUncategorized,
-                        )
-                    }
+            }
+            items(state.totals, key = { "${state.basis}-${it.categoryId}" }) { item ->
+                CategoryRow(
+                    item = item,
+                    ratio = state.ratioOf(item),
+                    limit = state.limitOf(item),
+                    budget = state.budgetOf(item),
+                    onClick = {
+                        when (state.basis) {
+                            BreakdownBasis.CATEGORY -> onOpenCategory(item.categoryId)
+                            BreakdownBasis.ACCOUNT -> onOpenAccount(item.categoryId)
+                        }
+                    },
+                )
+            }
+            // 미분류는 항상 맨 아래. 정리해야 할 것이지 카테고리가 아니다.
+            if (!state.uncategorized.isEmpty) {
+                item(key = "uncategorized") {
+                    UncategorizedRow(
+                        total = state.uncategorized,
+                        ratio = state.ratioOf(state.uncategorized.total),
+                        onClick = onOpenUncategorized,
+                    )
                 }
             }
         }
@@ -427,34 +416,67 @@ private fun NoteLine(lead: String, trail: String, trailColor: Color?) {
 }
 
 /**
- * 이 달 예산 전체. 누르면 예산 화면으로 간다(예산을 고치는 곳).
- *
- * 예산을 정한 카테고리만 더한다. 줄마다 적힌 남은 금액을 다 더해 보지 않아도 되게.
+ * 통계 맨 위 요약 카드. 어떤 버튼(카테고리/결제수단, 지출/수입, 월/년/기간)을 눌러도 같은 모양이다.
+ * 위에 합계를 크게, 아래 두 칸은 그 화면에서 합계 다음으로 궁금한 것.
+ * - 카테고리 지출에 예산이 있으면: 예산 | 남음(초과). 합계 - 예산 이 그대로 초과다
+ * - 결제수단 지출에 결제일 적은 신용카드가 있으면: 결제 예정 | 다음 결제
+ * - 그 밖: 건수 | 하루(월) 평균. 카테고리 상세 위 카드와 같은 값이다
  */
 @Composable
-private fun BudgetCard(state: CategoryUiState, onClick: () -> Unit) {
+private fun StatsSummaryCard(state: CategoryUiState, onOpenBudget: () -> Unit) {
+    val expense = LocalLedgerColors.current.expense
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val isExpense = state.type == TransactionType.EXPENSE
+    val budget = state.budgetTotalForSum?.takeIf { isExpense && state.basis == BreakdownBasis.CATEGORY }
+    val billing = state.limitAccounts.filter { it.hasBilling }
+        .takeIf { isExpense && state.basis == BreakdownBasis.ACCOUNT && it.isNotEmpty() }
+    val cells: List<Triple<String, String, Color>> = when {
+        budget != null -> {
+            val remaining = budget - state.sum
+            listOf(
+                Triple("예산", budget.formatWon(), onSurface),
+                if (remaining < 0) Triple("초과", (-remaining).formatWon(), expense)
+                else Triple("남음", remaining.formatWon(), onSurface),
+            )
+        }
+        billing != null -> {
+            val next = billing.mapNotNull { it.billingPaymentDate }.min()
+            listOf(
+                Triple("결제 예정", billing.sumOf { it.billingAmount }.formatWon(), onSurface),
+                Triple("다음 결제", "${next.monthValue}/${next.dayOfMonth}", onSurface),
+            )
+        }
+        else -> listOf(
+            Triple("건수", "${state.entryCount}건", onSurface),
+            Triple(state.period.averageLabel, state.period.averageOf(state.sum).formatWon(), onSurface),
+        )
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.l, vertical = Spacing.s)
-            .clip(CardDefaults.shape)
-            .clickable(onClickLabel = "예산 보기", onClick = onClick),
+            // 예산을 보여줄 때만 누를 수 있다. 예산을 고치는 곳으로 간다.
+            .then(if (budget != null) Modifier.clickable(onClickLabel = "예산 보기", onClick = onOpenBudget) else Modifier),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        UsageGauge(
-            // 기간은 화면 위에 이미 적혀 있다. "11월 예산"처럼 되풀이하지 않는다.
-            periodLabel = "예산",
-            used = state.budgetSpent,
-            limit = state.budgetTotal,
-            color = MaterialTheme.colorScheme.primary,
-            // 화면 읽기에는 기간을 알려 준다. 눈으로는 위에서 보지만 읽어 줄 때는 이 줄만 듣는다.
-            accessibilityName = state.period.shortLabel,
-            // 카드 바탕과 막대 바탕이 같은 색이면 막대 길이를 가늠할 수 없다.
-            trackColor = MaterialTheme.colorScheme.surface,
-            // 위 합계 카드와 같은 모양으로 예산 | 사용을 나란히.
-            columns = true,
-            modifier = Modifier.padding(Spacing.l),
-        )
+        Column(modifier = Modifier.padding(Spacing.l)) {
+            Text(
+                text = state.type.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(text = state.sum.formatWon(), style = MaterialTheme.typography.moneyHero, maxLines = 1)
+            Spacer(Modifier.height(Spacing.m))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                cells.forEach { (label, value, color) ->
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(value, style = MaterialTheme.typography.moneyTitle, color = color, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }
 

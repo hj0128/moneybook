@@ -290,14 +290,21 @@ class LedgerRepository(
     }
 
     /**
-     * 한 달을 볼 때 매년 예산이 걸린 카테고리. 이 카테고리에 쓴 돈은 한 달 예산 합계와 견주지 않는다.
-     * 한 해를 볼 때는 매년 예산도 합계에 들어가므로 비어 있다.
+     * 통계 요약 카드의 예산. 그 기간에 쓴 돈 전체와 견줄 금액이다. 예산이 하나도 없으면 null.
+     *
+     * 한 달을 볼 때 매년 예산은 12로 나눈 이번 달 몫을 더한다. 빼 버리면 그 카테고리에 쓴 돈이
+     * 예산 없이 합계에만 들어가, "합계 - 예산 = 초과"가 눈으로 맞지 않는다.
+     * 직접 고른 기간은 견줄 예산이 없다.
      */
-    fun observeYearlyBudgetIds(period: LedgerPeriod): Flow<Set<Long>> = when (period) {
+    fun observeBudgetTotal(period: LedgerPeriod): Flow<Long?> = when (period) {
         is LedgerPeriod.Month -> budgetDao.observeAll().map { all ->
-            all.budgetsFor(period.yearMonth).filterValues { it.period == PeriodUnit.YEAR }.keys
+            val budgets = all.budgetsFor(period.yearMonth).values
+            val monthly = budgets.filter { it.period == PeriodUnit.MONTH }.sumOf { it.amount }
+            val yearlyShare = budgets.filter { it.period == PeriodUnit.YEAR }.sumOf { it.amount } / 12
+            (monthly + yearlyShare).takeIf { it > 0L }
         }
-        else -> flowOf(emptySet())
+        is LedgerPeriod.Year -> budgetDao.observeAll().map { it.amountsFor(period.year).values.sum().takeIf { s -> s > 0L } }
+        is LedgerPeriod.Range -> flowOf(null)
     }
 
     /**

@@ -121,52 +121,10 @@ data class CategoryDetailUiState(
 
     val total: Long get() = groups.sumOf { group -> group.items.sumOf { it.amount } }
 
-    /**
-     * 평균. 한 달을 보면 하루 평균, 한 해를 보면 월 평균이다.
-     *
-     * 거래가 있었던 날(달)이 아니라 달력 전체로 나눈다. "쓴 날만" 기준으로 하면 이틀에
-     * 10만원씩 두 번 쓴 달이 하루 평균 10만원으로 나와 실제 씀씀이보다 과장돼 보인다.
-     * 달력 기준이어야 다른 기간과 비교가 된다.
-     *
-     * 한 해에 하루 평균을 쓰지 않는 이유: 365로 나눈 몇천 원은 감이 안 온다.
-     * 한 해를 볼 때 궁금한 건 "한 달에 얼마꼴"이다.
-     *
-     * 올해는 이번 달까지의 달 수로 나눈다. 아직 오지 않은 11·12월까지 12로 나누면
-     * 실제 씀씀이보다 낮게 나온다. 이번 달은 합계에 이미 들어 있으니 분모에도 넣는다.
-     *
-     * 직접 고른 기간은 길이와 상관없이 하루 평균이다. 기간이 달로 끊기지 않아 "월 평균"의 분모가 애매하다.
-     */
-    val averageLabel: String
-        get() = when (period) {
-            is LedgerPeriod.Month, is LedgerPeriod.Range -> "하루 평균"
-            is LedgerPeriod.Year -> "월 평균"
-        }
+    /** 평균. 셈은 [averageOf] 에 있다(통계 요약 카드와 같은 셈). */
+    val averageLabel: String get() = period.averageLabel
 
-    val average: Long
-        get() = when (period) {
-            is LedgerPeriod.Month -> total / elapsedDays(period.yearMonth)
-            is LedgerPeriod.Year -> total / elapsedMonths(period.year)
-            is LedgerPeriod.Range -> total / elapsedDays(period)
-        }
-
-    /** 기간 안에서 오늘까지의 날 수. 아직 시작하지 않은 기간은 합계가 0 이라 길이 전체로 나눠도 된다. */
-    private fun elapsedDays(range: LedgerPeriod.Range): Long = when {
-        today.isBefore(range.start) || today.isAfter(range.end) -> range.days
-        else -> ChronoUnit.DAYS.between(range.start, today) + 1
-    }
-
-    /** 이번 달은 오늘까지의 일수. 월 평균과 같은 이유로 아직 오지 않은 날은 분모에서 뺀다. */
-    private fun elapsedDays(month: YearMonth): Int = when {
-        month == YearMonth.from(today) -> today.dayOfMonth
-        else -> month.lengthOfMonth()
-    }
-
-    private fun elapsedMonths(year: Int): Int = when {
-        year < today.year -> 12
-        year == today.year -> today.monthValue
-        // 미래 연도는 합계가 0 이라 무엇으로 나눠도 0 이다. 0 으로 나누지만 않으면 된다.
-        else -> 12
-    }
+    val average: Long get() = period.averageOf(total, today)
 
     /** 소계 줄 하나에 속하는지 볼 때 쓰는 값. 하위 자산으로 쪼갰으면 자산, 아니면 카테고리. */
     private fun TransactionDetail.breakdownKey(): Long? = if (breakdownByAccount) accountId else categoryId

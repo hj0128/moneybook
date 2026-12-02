@@ -124,8 +124,8 @@ data class CategoryUiState(
     val sortOrder: CategorySortOrder = CategorySortOrder.AMOUNT,
     /** 대분류 지출 카테고리의 예산(카테고리 id -> 금액). 보고 있는 기간(한 달 / 한 해)과 견줄 금액이다. */
     val budgets: Map<Long, Long> = emptyMap(),
-    /** 한 달을 볼 때 매년 예산이 걸린 카테고리. 한 달 예산 합계에 쓴 돈을 넣지 않는다. */
-    val yearlyBudgetIds: Set<Long> = emptySet(),
+    /** 요약 카드의 예산. 이 기간에 쓴 돈 전체([sum])와 견준다. 없으면 null. */
+    val budgetTotalForSum: Long? = null,
 ) {
     /**
      * 예산을 보여줄지. 직접 고른 기간은 견줄 예산이 없고,
@@ -137,14 +137,6 @@ data class CategoryUiState(
 
     fun budgetOf(item: CategoryTotal): Long? = if (showsBudget) budgets[item.categoryId] else null
 
-    val budgetTotal: Long get() = budgets.values.sum()
-
-    /**
-     * 카테고리에 쓴 돈. 예산 화면 합계와 같은 셈이다(예산 없는 카테고리는 예산 0원).
-     * 한 달을 볼 때 매년 예산 카테고리는 뺀다. 한 해 예산을 한 달 예산 합계와 견주면 숫자가 안 맞는다.
-     */
-    val budgetSpent: Long get() = totals.filter { it.categoryId !in yearlyBudgetIds }.sumOf { it.total }
-
     /**
      * 미분류까지 더한 진짜 합계.
      *
@@ -154,6 +146,9 @@ data class CategoryUiState(
     val sum: Long get() = totals.sumOf { it.total } + uncategorized.total
 
     val isEmpty: Boolean get() = totals.isEmpty() && uncategorized.isEmpty
+
+    /** 이 기간의 건수. 미분류까지 센다([sum] 과 같은 범위). */
+    val entryCount: Int get() = totals.sumOf { it.entryCount } + uncategorized.entryCount
 
     /** 그 줄의 한도 자산. 한도는 쓴 돈의 이야기라 수입을 볼 때는 없다고 답한다. */
     fun limitOf(item: CategoryTotal): AccountBalance? =
@@ -269,8 +264,8 @@ class LedgerViewModel(
                         repository.observeUncategorizedTotal(period, type),
                         settingsRepository.categorySortOrder,
                         repository.observeBudgetAmounts(period),
-                        repository.observeYearlyBudgetIds(period),
-                    ) { totals, uncategorized, sortOrder, budgets, yearlyIds ->
+                        repository.observeBudgetTotal(period),
+                    ) { totals, uncategorized, sortOrder, budgets, budgetTotal ->
                         // 미분류는 카테고리가 아니라 정리해야 할 것이므로 정렬에 끼지 않고
                         // 화면에서 늘 맨 아래에 붙는다.
                         CategoryUiState(
@@ -281,7 +276,7 @@ class LedgerViewModel(
                             uncategorized = uncategorized,
                             sortOrder = sortOrder,
                             budgets = budgets,
-                            yearlyBudgetIds = yearlyIds,
+                            budgetTotalForSum = budgetTotal,
                         )
                     }
 

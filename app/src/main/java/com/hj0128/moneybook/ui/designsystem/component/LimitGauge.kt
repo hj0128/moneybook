@@ -84,8 +84,6 @@ fun UsageGauge(
     accessibilityName: String = name.orEmpty(),
     limitWord: String = "예산",
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    // 요약 카드처럼 예산 | 사용 두 칸으로 보여줄지. 넘기면 어느 화면이든 두 칸이다(막대가 뜻이 없다).
-    columns: Boolean = false,
 ) {
     val remaining = limit - used
     val over = remaining < 0
@@ -95,7 +93,8 @@ fun UsageGauge(
 
     // "올해 한도"처럼 기간이 붙은 이름은 그대로, "사용"처럼 다른 말이면 기본 이름(예산·한도)을 쓴다.
     val limitLabel = if (periodLabel.endsWith(limitWord)) periodLabel else limitWord
-    if (over || columns) {
+    // 넘기면 막대가 뜻이 없다. 예산 | 사용 두 칸으로.
+    if (over) {
         Column(
             modifier = modifier.semantics(mergeDescendants = true) {
                 contentDescription = "$accessibilityName $periodLabel " +
@@ -106,10 +105,6 @@ fun UsageGauge(
                 Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
             }
             LimitColumns(used = used, limit = limit, word = limitLabel, overColor = ledgerColors.expense)
-            if (!over) {
-                Spacer(Modifier.height(Spacing.s))
-                UsageBar(used = used, limit = limit, color = barColor, trackColor = trackColor)
-            }
         }
         return
     }
