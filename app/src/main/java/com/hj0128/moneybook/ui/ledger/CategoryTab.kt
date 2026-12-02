@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hj0128.moneybook.ui.designsystem.theme.moneyCaption
 import com.hj0128.moneybook.ui.designsystem.component.animatedFraction
 import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
@@ -446,20 +447,35 @@ private fun BudgetCard(state: CategoryUiState, onClick: () -> Unit) {
 }
 
 /**
- * 예산 있는 카테고리 줄 아래의 한 줄. "예산 남은 80,000원 / 500,000원".
- * 결제수단 한도 줄과 같은 모양이다. 넘겼을 때만 지출 색으로 눈에 띄게 한다.
+ * 예산 있는 카테고리 줄 아래의 세 칸. 예산 | 사용 | 남음(초과).
+ * 위 예산 카드와 같은 순서라 같은 자리에서 같은 값을 찾는다. 넘겼으면 마지막 칸만 지출 색이다.
  */
 @Composable
 private fun BudgetNote(spent: Long, budget: Long) {
     val remaining = budget - spent
     val over = remaining < 0
-    val text = "예산 ${remainingWord(remaining)}"
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs),
-    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = Spacing.xl, top = Spacing.xs),
+    ) {
+        BudgetCell("예산", budget.formatWon(), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+        BudgetCell("사용", spent.formatWon(), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+        BudgetCell(
+            label = if (over) "초과" else "남음",
+            value = (if (over) -remaining else remaining).formatWon(),
+            color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun BudgetCell(label: String, value: String, color: Color, modifier: Modifier) {
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.moneyCaption, color = color, maxLines = 1)
+    }
 }
 
 @Composable
