@@ -557,7 +557,9 @@ private fun AccountEditDialog(
     var name by remember(target) { mutableStateOf(existing?.name.orEmpty()) }
     var type by remember(target) { mutableStateOf(existing?.type ?: AccountType.CASH) }
     var colorArgb by remember(target) {
-        mutableIntStateOf(paletteColorOrDefault(existing?.colorArgb))
+        // 고칠 때는 지금 색을 그대로 둔다. 팔레트에 없는 예전 색이어도 저장만 했는데 색이 바뀌면 안 된다.
+        // 팔레트에서 하나를 누르면 그때 바뀐다.
+        mutableIntStateOf(existing?.colorArgb ?: paletteColorOrDefault(null))
     }
     // 초기 잔액은 현재 잔액이 아니다. 현재 잔액은 거래를 누적해 나오는 값이라 여기서 못 고친다.
     // 수정할 때는 저장된 값을 채워 둔다. 비워 두면 색만 바꿔도 시작 잔액이 0으로 덮인다.

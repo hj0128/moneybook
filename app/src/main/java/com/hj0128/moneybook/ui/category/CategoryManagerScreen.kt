@@ -408,7 +408,9 @@ private fun CategoryEditDialog(
     val existing = (target as? CategoryEditTarget.Edit)?.category
     var name by remember(target) { mutableStateOf(existing?.name.orEmpty()) }
     var colorArgb by remember(target) {
-        mutableIntStateOf(paletteColorOrDefault(existing?.colorArgb))
+        // 고칠 때는 지금 색을 그대로 둔다. 팔레트에 없는 예전 색이어도 저장만 했는데 색이 바뀌면 안 된다.
+        // 팔레트에서 하나를 누르면 그때 바뀐다.
+        mutableIntStateOf(existing?.colorArgb ?: paletteColorOrDefault(null))
     }
 
     val title = when (target) {
