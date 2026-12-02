@@ -172,17 +172,24 @@ private fun BalanceCard(account: AccountBalance, incoming: Long, outgoing: Long)
                         .background(Color(account.colorArgb)),
                 )
                 Spacer(Modifier.width(Spacing.s))
+                // 신용카드의 잔액은 쓴 만큼 마이너스로 쌓인 "아직 안 갚은 돈"이다. "잔액 -1,203,400원"보다
+                // "갚을 카드값 1,203,400원"이 바로 읽힌다. 자산 탭 맨 위와 같은 말이다.
                 Text(
-                    text = if (linked != null) "${account.type.label} · ${linked}에서 빠짐" else "${account.type.label} 잔액",
+                    text = when {
+                        linked != null -> "${account.type.label} · ${linked}에서 빠짐"
+                        account.type.isCredit -> "갚을 카드값"
+                        else -> "${account.type.label} 잔액"
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (linked == null) {
+                val credit = account.type.isCredit
                 Text(
-                    text = account.balance.formatWon(),
+                    text = (if (credit) -account.balance else account.balance).formatWon(),
                     style = MaterialTheme.typography.moneyHero,
-                    color = if (account.balance < 0) expense else MaterialTheme.colorScheme.onSurface,
+                    color = if (!credit && account.balance < 0) expense else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
             }

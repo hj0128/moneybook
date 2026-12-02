@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hj0128.moneybook.data.model.AccountBalance
+import com.hj0128.moneybook.data.model.BillingCycle
 import java.time.LocalDate
 import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.data.model.PerformanceCycle
@@ -257,8 +258,14 @@ fun PerformanceGauge(
         },
     ) {
         if (showProgress) {
+            // 결제 줄의 이용 기간과 같으면 날짜를 되풀이하지 않는다. 다르면 두 숫자가 왜 다른지 보이게 남긴다.
+            val cycle = account.performancePeriod?.let {
+                PerformanceCycle.current(it, account.performanceStartDay, LocalDate.now())
+            }
+            val billing = billingCycleOf(account)
+            val sameAsBilling = cycle != null && billing != null && cycle.start == billing.start && cycle.end == billing.end
             Text(
-                text = "실적 · ${performanceCycleLabel(account, short = false)}",
+                text = if (sameAsBilling) "실적" else "실적 · ${performanceCycleLabel(account, short = false)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -518,7 +525,8 @@ fun performanceSummary(account: AccountBalance): String =
     "${account.performancePeriodLabel} 실적 ${performanceProgressWord(account)}"
 
 /**
- * 신용카드의 다음 결제. "12월 14일 결제 · 1,203,400원".
+ * 신용카드의 다음 결제. "12월 14일 결제 (11월 1일 ~ 11월 30일) · 1,203,400원".
+ * 어느 기간에 쓴 돈인지 붙여야 실적·잔액과 숫자가 왜 다른지 알 수 있다.
  * 보고 있는 기간과 상관없이 늘 다음 결제일 기준이다. 통장에 얼마를 남겨 둬야 하는지가 카드에서 가장 먼저 궁금하다.
  */
 @Composable
@@ -530,12 +538,20 @@ fun BillingLine(account: AccountBalance) {
             .padding(horizontal = Spacing.l, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val cycle = billingCycleOf(account) ?: return
         Text(
-            text = "${date.monthValue}월 ${date.dayOfMonth}일 결제",
+            text = "${date.monthValue}월 ${date.dayOfMonth}일 결제 (${cycle.start.monthValue}월 ${cycle.start.dayOfMonth}일 ~ " +
+                "${cycle.end.monthValue}월 ${cycle.end.dayOfMonth}일)",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         Text(account.billingAmount.formatWon(), style = MaterialTheme.typography.moneyTitle)
     }
+}
+
+/** 결제일을 적은 신용카드의 다음 결제 한 번(결제일과 이용 기간). 아니면 null. */
+fun billingCycleOf(account: AccountBalance): BillingCycle? {
+    val date = account.billingPaymentDate?.takeIf { account.hasBilling } ?: return null
+    return BillingCycle.forPayment(date, account.statementStartDay ?: 1)
 }
