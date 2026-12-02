@@ -130,6 +130,25 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun 예전_카드는_결제일_없이_신용카드로_남는다() {
+        helper.createDatabase(DB, 15).use { db ->
+            db.execSQL(
+                "INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) " +
+                    "VALUES (1, '생활 카드', 'CARD', 0, 0, 0)"
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 16, true, *ALL_MIGRATIONS).use { db ->
+            db.query("SELECT type, billing_day, statement_start_day FROM accounts WHERE id = 1").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("CARD", it.getString(0))
+                assertTrue(it.isNull(1))
+                assertTrue(it.isNull(2))
+            }
+        }
+    }
+
     private fun SupportSQLiteDatabase.longOf(sql: String): Long =
         query(sql).use { it.moveToFirst(); it.getLong(0) }
 

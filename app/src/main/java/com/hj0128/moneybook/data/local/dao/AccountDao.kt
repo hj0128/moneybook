@@ -64,6 +64,10 @@ interface AccountDao {
                0 AS performance_prev,
                a.performance_start_day AS performance_start_day,
                a.performance_benefits AS performance_benefits,
+               a.billing_day AS billing_day,
+               a.statement_start_day AS statement_start_day,
+               NULL AS billing_payment_day,
+               0 AS billing_amount,
                a.initial_balance
                  + IFNULL((
                      SELECT SUM(CASE t.type WHEN 'INCOME' THEN t.amount ELSE -t.amount END)
@@ -116,6 +120,26 @@ interface AccountDao {
         """
     )
     fun observePerformanceDays(from: Long): Flow<List<PerformanceDay>>
+
+    /**
+     * 결제일을 적은 신용카드의 날짜별 사용액. 지출은 더하고 환불(수입)은 뺀다.
+     * 카드값을 갚는 이체는 쓴 돈이 아니라 넣지 않는다. 이용 기간으로 묶는 건 저장소가 맡는다.
+     */
+    @Query(
+        """
+        SELECT t.account_id AS account_id,
+               t.date_epoch_day AS date_epoch_day,
+               SUM(CASE t.type WHEN 'INCOME' THEN -t.amount ELSE t.amount END) AS amount
+        FROM transactions AS t
+        JOIN accounts AS a ON a.id = t.account_id
+        WHERE a.billing_day IS NOT NULL
+          AND a.type = 'CARD'
+          AND t.type IN ('EXPENSE', 'INCOME')
+          AND t.date_epoch_day >= :from
+        GROUP BY t.account_id, t.date_epoch_day
+        """
+    )
+    fun observeBillingDays(from: Long): Flow<List<PerformanceDay>>
 
     @Query("SELECT category_id FROM account_performance_exclusions WHERE account_id = :accountId")
     suspend fun excludedCategoryIds(accountId: Long): List<Long>

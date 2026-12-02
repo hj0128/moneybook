@@ -295,7 +295,7 @@ class LedgerViewModel(
                             period = period,
                             type = type,
                             basis = basis,
-                            limitAccounts = accounts.filter { it.hasLimit || it.hasPerformance },
+                            limitAccounts = accounts.filter { it.hasLimit || it.hasPerformance || it.hasBilling },
                             totals = totals.sortedBy(sortOrder),
                             sortOrder = sortOrder,
                         )

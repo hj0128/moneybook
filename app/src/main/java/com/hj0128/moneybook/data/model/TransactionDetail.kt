@@ -128,7 +128,25 @@ data class AccountBalance(
     /** 단계마다 받는 혜택, 단계 순서대로 한 줄씩. 적지 않았으면 null. */
     @ColumnInfo(name = "performance_benefits")
     val performanceBenefits: String? = null,
+    /** 신용카드 결제일(1~31). 없으면 결제 예정액을 셈하지 않는다. */
+    @ColumnInfo(name = "billing_day")
+    val billingDay: Int? = null,
+    /** 이용 기간 시작일. null 이면 1일(전월 1일 ~ 말일). */
+    @ColumnInfo(name = "statement_start_day")
+    val statementStartDay: Int? = null,
+    /** 다음 결제일(epoch day). 쿼리는 비워 두고 저장소가 채운다. */
+    @ColumnInfo(name = "billing_payment_day")
+    val billingPaymentDay: Long? = null,
+    /** 다음 결제일에 낼 금액. 그 이용 기간의 지출에서 환불을 뺀 값이다. 쿼리는 0을 주고 저장소가 채운다. */
+    @ColumnInfo(name = "billing_amount")
+    val billingAmount: Long = 0L,
 ) {
+    /** 결제일을 적은 신용카드인지. */
+    val hasBilling: Boolean get() = type.isCredit && billingDay != null
+
+    /** 다음 결제일. 결제일을 안 적었으면 null. */
+    val billingPaymentDate: LocalDate? get() = billingPaymentDay?.let(LocalDate::ofEpochDay)
+
     /** 1일이 아닌 날에 시작하는 매월 실적이면 그 날. "15일 기준"처럼 막대 아래에 적는다. */
     val performanceCustomStartDay: Int?
         get() = performanceStartDay?.takeIf { it != 1 && performancePeriod == PeriodUnit.MONTH }

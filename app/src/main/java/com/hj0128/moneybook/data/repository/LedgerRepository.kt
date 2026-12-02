@@ -14,6 +14,7 @@ import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.local.entity.RecurringEntity
 import com.hj0128.moneybook.data.local.entity.TransactionEntity
 import com.hj0128.moneybook.data.model.AccountBalance
+import com.hj0128.moneybook.data.model.BillingCycle
 import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
 import com.hj0128.moneybook.data.model.BudgetRow
@@ -140,9 +141,15 @@ class LedgerRepository(
         )
         // 가장 긴 주기는 매년이라 작년 1월 1일부터면 어떤 자산의 지난 주기든 다 들어온다.
         val days = accountDao.observePerformanceDays(LocalDate.of(today.year - 1, 1, 1).toEpochDay())
-        return combine(balances, days) { accounts, performanceDays ->
+        // 이용 기간은 길어야 결제일 석 달 전부터다.
+        val billing = accountDao.observeBillingDays(today.minusMonths(4).toEpochDay())
+        return combine(balances, days, billing) { accounts, performanceDays, billingDays ->
             val byAccount = performanceDays.groupBy { it.accountId }
-            accounts.map { it.withPerformance(byAccount[it.id].orEmpty(), today) }
+            val billingByAccount = billingDays.groupBy { it.accountId }
+            accounts.map {
+                it.withPerformance(byAccount[it.id].orEmpty(), today)
+                    .withBilling(billingByAccount[it.id].orEmpty(), today)
+            }
         }
     }
 
@@ -545,19 +552,22 @@ class LedgerRepository(
         limit: AccountLimit? = null,
         parentId: Long? = null,
         performance: AccountPerformance? = null,
+        billing: AccountBilling? = null,
     ): Result<Long> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
         limit?.validate()?.let { return Result.failure(it) }
         performance?.validate()?.let { return Result.failure(it) }
+        billing?.validate()?.let { return Result.failure(it) }
         validateParent(id = null, parentId = parentId)?.let { return Result.failure(it) }
         if (accountDao.countSameName(trimmed, excludeId = 0L) > 0) {
             return Result.failure(IllegalArgumentException("같은 이름이 이미 있습니다."))
         }
+        val newType = typeUnder(parentId, type)
         val id = accountDao.insert(
             AccountEntity(
                 name = trimmed,
-                type = typeUnder(parentId, type),
+                type = newType,
                 colorArgb = colorArgb,
                 initialBalance = initialBalance,
                 sortOrder = accountDao.nextSortOrder(parentId),
@@ -569,6 +579,9 @@ class LedgerRepository(
                 performanceSteps = performance?.stepsText,
                 performanceStartDay = performance?.storedStartDay,
                 performanceBenefits = performance?.benefitsText,
+                // 결제일은 신용카드에만 뜻이 있다. 다른 종류로 만들면 버린다.
+                billingDay = billing?.day?.takeIf { newType.isCredit },
+                statementStartDay = billing?.storedStartDay?.takeIf { newType.isCredit },
             )
         )
         accountDao.replaceExclusions(id, performance?.excludedCategoryIds.orEmpty())
@@ -589,11 +602,13 @@ class LedgerRepository(
         limit: AccountLimit? = null,
         parentId: Long? = null,
         performance: AccountPerformance? = null,
+        billing: AccountBilling? = null,
     ): Result<Unit> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
         limit?.validate()?.let { return Result.failure(it) }
         performance?.validate()?.let { return Result.failure(it) }
+        billing?.validate()?.let { return Result.failure(it) }
         val current = accountDao.findById(id)
             ?: return Result.failure(IllegalStateException("자산을 찾을 수 없습니다."))
         validateParent(id = id, parentId = parentId)?.let { return Result.failure(it) }
@@ -615,6 +630,9 @@ class LedgerRepository(
                 performanceSteps = performance?.stepsText,
                 performanceStartDay = performance?.storedStartDay,
                 performanceBenefits = performance?.benefitsText,
+                // 신용카드가 아니게 바꾸면 결제일도 지운다. 남겨 두면 다시 신용카드로 바꿨을 때 예전 날이 살아난다.
+                billingDay = billing?.day?.takeIf { newType.isCredit },
+                statementStartDay = billing?.storedStartDay?.takeIf { newType.isCredit },
                 // 다른 상위로 옮기면 그 목록의 맨 끝에 넣는다. 예전 번호는 옮겨 간 곳에서 뜻이 없다.
                 sortOrder = if (parentId == current.parentId) current.sortOrder else accountDao.nextSortOrder(parentId),
             )
@@ -673,6 +691,17 @@ class LedgerRepository(
 data class AccountLimit(val amount: Long, val period: PeriodUnit) {
     fun validate(): Throwable? =
         if (amount <= 0L) IllegalArgumentException("한도 금액을 입력해 주세요.") else null
+}
+
+/** 신용카드 결제일과 이용 기간 시작일. 시작일 1은 전월 1일 ~ 말일이라 저장하지 않는다. */
+data class AccountBilling(val day: Int, val startDay: Int = 1) {
+    val storedStartDay: Int? get() = startDay.takeIf { it != 1 }
+
+    fun validate(): Throwable? = when {
+        day !in 1..31 -> IllegalArgumentException("결제일은 1일부터 31일 사이로 적어 주세요.")
+        startDay !in 1..31 -> IllegalArgumentException("이용 기간 시작일은 1일부터 31일 사이로 적어 주세요.")
+        else -> null
+    }
 }
 
 /** 카드 실적 목표. 금액과 주기는 한도처럼 늘 짝이고, 뺄 카테고리는 실적이 있을 때만 뜻이 있다. */
@@ -753,6 +782,15 @@ internal fun AccountBalance.withPerformance(rows: List<PerformanceDay>, today: L
         performanceUsed = sumIn(PerformanceCycle.current(period, performanceStartDay, today)),
         performancePrev = sumIn(PerformanceCycle.previous(period, performanceStartDay, today)),
     )
+}
+
+/** 결제일을 적은 신용카드면 다음 결제일과 그때 낼 금액을 채운다. [rows] 는 이 카드의 날짜별 사용액. */
+internal fun AccountBalance.withBilling(rows: List<PerformanceDay>, today: LocalDate): AccountBalance {
+    val day = billingDay
+    if (!type.isCredit || day == null) return this
+    val cycle = BillingCycle.next(day, statementStartDay, today)
+    val amount = rows.filter { LocalDate.ofEpochDay(it.epochDay) in cycle }.sumOf { it.amount }.coerceAtLeast(0L)
+    return copy(billingPaymentDay = cycle.paymentDate.toEpochDay(), billingAmount = amount)
 }
 
 /** 이체는 자산 간 이동이라 수입/지출 어느 쪽에도 더하지 않는다. */

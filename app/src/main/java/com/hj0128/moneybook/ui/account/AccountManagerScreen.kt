@@ -69,11 +69,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.ui.designsystem.component.AddActionButton
 import com.hj0128.moneybook.ui.designsystem.component.BenefitCard
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
+import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.PeriodUnit
+import com.hj0128.moneybook.data.repository.AccountBilling
 import com.hj0128.moneybook.data.repository.AccountLimit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.ui.designsystem.component.PaletteGrid
@@ -85,7 +87,7 @@ import com.hj0128.moneybook.ui.designsystem.theme.paletteColorOrDefault
 import com.hj0128.moneybook.util.formatWon
 import com.hj0128.moneybook.util.withSubjectJosa
 
-private val accountTypes = listOf(AccountType.CASH, AccountType.BANK, AccountType.CARD)
+private val accountTypes = listOf(AccountType.CASH, AccountType.BANK, AccountType.CARD, AccountType.CHECK_CARD)
 
 /**
  * 자산 관리: 상위 > 하위 자산을 보고 추가/수정/삭제하고, 순서를 바꾼다.
@@ -394,6 +396,23 @@ private fun LimitBar(account: AccountBalance) {
  */
 @Composable
 private fun CardGauges(account: AccountBalance) {
+    // 신용카드면 다음에 낼 돈부터. 통장에 얼마를 남겨 둬야 하는지가 카드에서 가장 먼저 궁금하다.
+    account.billingPaymentDate?.takeIf { account.hasBilling }?.let { date ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.l, vertical = Spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${date.monthValue}월 ${date.dayOfMonth}일 결제",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(account.billingAmount.formatWon(), style = MaterialTheme.typography.moneyTitle)
+        }
+    }
     if (account.hasLimit) {
         LimitGauge(account = account, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
     }
@@ -483,6 +502,7 @@ private fun AccountEditDialog(
         limit: AccountLimit?,
         parentId: Long?,
         performance: AccountPerformance?,
+        billing: AccountBilling?,
     ) -> Unit,
     onErrorShown: () -> Unit,
 ) {
@@ -526,6 +546,16 @@ private fun AccountEditDialog(
     var pickingExclusions by remember(target) { mutableStateOf(false) }
     // 상위는 수정 창에서 바꾸지 않는다. 카테고리 소분류처럼 들어온 자리가 곧 자리다.
     val parentId = existing?.parentId
+    // 하위 자산은 상위의 종류를 따른다. 결제일 칸을 보일지도 실제로 저장될 종류로 정한다.
+    val effectiveType = (target as? AccountEditTarget.NewChild)?.parent?.type ?: type
+    // 결제일은 비워 둘 수 있다(결제 예정액을 안 본다). 적었으면 1~31.
+    var billingDayText by remember(target) { mutableStateOf(existing?.billingDay?.toString().orEmpty()) }
+    var statementStartText by remember(target) {
+        mutableStateOf((existing?.statementStartDay ?: 1).toString())
+    }
+    val billingDay = billingDayText.toIntOrNull()?.takeIf { it in 1..31 }
+    val statementStart = statementStartText.toIntOrNull()?.takeIf { it in 1..31 }
+    val billingValid = !effectiveType.isCredit || billingDayText.isEmpty() || (billingDay != null && statementStart != null)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -570,9 +600,48 @@ private fun AccountEditDialog(
                                 onClick = { type = option },
                                 shape = SegmentedButtonDefaults.itemShape(index, accountTypes.size),
                             ) {
-                                Text(option.label)
+                                Text(option.shortLabel)
                             }
                         }
+                    }
+                }
+
+                if (effectiveType.isCredit) {
+                    Spacer(Modifier.height(Spacing.l))
+                    DialogLabel("결제")
+                    OutlinedTextField(
+                        value = billingDayText,
+                        onValueChange = { input -> billingDayText = input.filter { it.isDigit() }.take(2) },
+                        label = { Text("결제일") },
+                        prefix = { Text("매월 ") },
+                        suffix = { Text("일") },
+                        isError = billingDayText.isNotEmpty() && billingDay == null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (billingDayText.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        OutlinedTextField(
+                            value = statementStartText,
+                            onValueChange = { input -> statementStartText = input.filter { it.isDigit() }.take(2) },
+                            label = { Text("이용 기간 시작") },
+                            prefix = { Text("전월 ") },
+                            suffix = { Text("일부터") },
+                            isError = statementStart == null,
+                            // 무엇을 내는지는 날짜 두 개로 바로 보인다. 다른 설명은 붙이지 않는다.
+                            supportingText = statementStart?.let { start ->
+                                {
+                                    Text(
+                                        if (start == 1) "전월 1일 ~ 전월 말일 사용분"
+                                        else "전월 ${start}일 ~ 이번 달 ${start - 1}일 사용분",
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
 
@@ -731,10 +800,11 @@ private fun AccountEditDialog(
                                 performanceAmounts, it, excluded, startDay = shownStartDay, benefits = benefitTexts.toList(),
                             )
                         },
+                        billingDay?.takeIf { effectiveType.isCredit }?.let { AccountBilling(it, statementStart ?: 1) },
                     )
                 },
                 // 한도나 실적을 고르고 금액을 비워 두면 무엇을 셀지 정할 수 없다. 저장 전에 막는다.
-                enabled = name.isNotBlank() &&
+                enabled = name.isNotBlank() && billingValid &&
                     (limitPeriod == null || (limitText.toLongOrNull() ?: 0L) > 0L) &&
                     (performancePeriod == null ||
                         (performanceAmounts.all { it > 0L } && performanceAmounts.distinct().size == performanceAmounts.size &&

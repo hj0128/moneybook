@@ -92,6 +92,15 @@ data class AccountEntity(
      */
     @ColumnInfo(name = "performance_benefits")
     val performanceBenefits: String? = null,
+    /** 신용카드 결제일(1~31). 그 달에 그 날이 없으면 마지막 날이다. 적지 않았으면 null. */
+    @ColumnInfo(name = "billing_day")
+    val billingDay: Int? = null,
+    /**
+     * 이용 기간이 시작하는 날(1~31). "전월 N일 ~ 이번 달 N-1일" 쓴 돈을 결제일에 낸다.
+     * 1(또는 null)이면 전월 1일 ~ 전월 말일이다. 그 기간이 결제일보다 늦게 끝나면 한 달 앞 기간을 낸다.
+     */
+    @ColumnInfo(name = "statement_start_day")
+    val statementStartDay: Int? = null,
 ) {
     val isTopLevel: Boolean get() = parentId == null
 }

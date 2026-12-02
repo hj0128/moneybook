@@ -11,6 +11,7 @@ import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.TransactionType
+import com.hj0128.moneybook.data.repository.AccountBilling
 import com.hj0128.moneybook.data.repository.AccountLimit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.data.repository.LedgerRepository
@@ -181,20 +182,21 @@ class AccountManagerViewModel(
         limit: AccountLimit?,
         parentId: Long?,
         performance: AccountPerformance?,
+        billing: AccountBilling?,
     ) {
         val target = _editTarget.value ?: return
         viewModelScope.launch {
             val result = when (target) {
                 AccountEditTarget.NewTopLevel -> repository.addAccount(
-                    name, type, colorArgb, initialBalance, limit, parentId = null, performance = performance,
+                    name, type, colorArgb, initialBalance, limit, parentId = null, performance = performance, billing = billing,
                 ).map { }
 
                 is AccountEditTarget.NewChild -> repository.addAccount(
-                    name, type, colorArgb, initialBalance, limit, target.parent.id, performance,
+                    name, type, colorArgb, initialBalance, limit, target.parent.id, performance, billing,
                 ).map { }
 
                 is AccountEditTarget.Edit -> repository.updateAccount(
-                    target.account.id, name, type, colorArgb, initialBalance, limit, parentId, performance,
+                    target.account.id, name, type, colorArgb, initialBalance, limit, parentId, performance, billing,
                 )
             }
             result

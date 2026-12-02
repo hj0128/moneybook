@@ -54,6 +54,8 @@ import com.hj0128.moneybook.ui.designsystem.component.animatedFraction
 import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.AccountBalance
+import java.time.LocalDate
+import com.hj0128.moneybook.data.model.PerformanceCycle
 import com.hj0128.moneybook.data.model.CategorySortOrder
 import com.hj0128.moneybook.data.model.CategoryTotal
 import com.hj0128.moneybook.data.model.PeriodMode
@@ -373,28 +375,53 @@ private fun UncategorizedRow(
 }
 
 /**
- * 한도 자산 줄 아래의 한 줄. "올해 한도 1,000,000원 · 157,500원 남음". 예산 줄과 같은 모양이다.
+ * 결제수단 줄 아래의 짧은 줄들. 예산 줄과 같은 "이름 기준 · 남은 것" 모양이다.
+ * - 한도: "올해 한도 1,000,000원 · 157,500원 남음"
+ * - 실적: "실적 700,000원 · 129,400원 남음" — 쓴 돈은 같은 줄 오른쪽에 있으니 다시 적지 않는다
+ * - 결제: "12/14 결제 · 1,203,400원" — 결제일을 적은 신용카드만
  *
- * 오른쪽 금액은 다른 줄처럼 고른 기간에 쓴 돈이고, 이 줄은 기간과 상관없이 늘 지금
- * 주기(올해/이번 달) 기준이다. 지난 달을 보고 있어도 "지금 얼마 남았나"가 궁금하기 때문이다.
- * 실적은 적지 않는다. 결제수단 목록에서 궁금한 건 한도이고, 실적은 카드에 들어가면 본다.
+ * 셋 다 보고 있는 기간과 상관없이 늘 지금 기준이다. 지난 달을 보고 있어도 "지금 얼마 남았나"가 궁금하다.
  */
 @Composable
-private fun LimitNote(account: AccountBalance) {
-    val limit = account.limitAmount ?: return
-    if (!account.hasLimit) return
-    val over = account.limitRemaining < 0
-    Row(modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs)) {
-        Text(
-            text = "${account.limitPeriodLabel} 한도 ${limit.formatWon()} · ",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun AccountNotes(account: AccountBalance) {
+    val expense = LocalLedgerColors.current.expense
+    account.limitAmount?.takeIf { account.hasLimit }?.let { limit ->
+        NoteLine(
+            lead = "${account.limitPeriodLabel} 한도 ${limit.formatWon()} · ",
+            trail = remainingWord(account.limitRemaining),
+            trailColor = if (account.limitRemaining < 0) expense else null,
         )
+    }
+    if (account.hasPerformance) {
+        val target = account.performanceNextTarget ?: account.performanceTiers.last()
+        NoteLine(
+            lead = "실적 ${target.formatWon()} · ",
+            trail = if (account.performanceAchieved) "달성" else remainingWord(account.performanceRemaining),
+            // 못 채웠는데 주기가 이레도 안 남았으면 빨강. 그 전에는 굳이 재촉하지 않는다.
+            trailColor = if (account.performanceEndingSoon()) expense else null,
+        )
+    }
+    account.billingPaymentDate?.takeIf { account.hasBilling }?.let { date ->
+        NoteLine(lead = "${date.monthValue}/${date.dayOfMonth} 결제 · ", trail = account.billingAmount.formatWon(), trailColor = null)
+    }
+}
+
+/** 실적을 못 채웠고 이번 주기가 이레 안에 끝나는지. */
+private fun AccountBalance.performanceEndingSoon(today: LocalDate = LocalDate.now()): Boolean {
+    val period = performancePeriod ?: return false
+    if (performanceAchieved) return false
+    val end = PerformanceCycle.current(period, performanceStartDay, today).end
+    return !end.isAfter(today.plusDays(6))
+}
+
+@Composable
+private fun NoteLine(lead: String, trail: String, trailColor: Color?) {
+    Row(modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs)) {
+        Text(lead, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            text = remainingWord(account.limitRemaining),
+            text = trail,
             style = MaterialTheme.typography.bodySmall,
-            // 넘겼을 때만 지출 색. 평소에는 보조 글씨라 눈에 띄지 않아야 한다.
-            color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = trailColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -505,7 +532,7 @@ private fun CategoryRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        limit?.let { LimitNote(it) }
+        limit?.let { AccountNotes(it) }
         budget?.let { BudgetNote(spent = item.total, budget = it) }
         Spacer(Modifier.height(Spacing.s))
         // 비중 막대는 카테고리 색을 그대로 쓴다. 목록의 색 점과 같은 색이라 눈으로 잇기 쉽다.
