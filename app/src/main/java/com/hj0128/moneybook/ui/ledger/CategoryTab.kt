@@ -447,34 +447,24 @@ private fun BudgetCard(state: CategoryUiState, onClick: () -> Unit) {
 }
 
 /**
- * 예산 있는 카테고리 줄 아래의 세 칸. 예산 | 사용 | 남음(초과).
- * 위 예산 카드와 같은 순서라 같은 자리에서 같은 값을 찾는다. 넘겼으면 마지막 칸만 지출 색이다.
+ * 예산 있는 카테고리 줄 아래의 한 줄. "예산 550,000원 · 113,600원 초과".
+ * 쓴 돈은 같은 줄 오른쪽에 크게 있으니 되풀이하지 않는다. 넘긴 금액만 지출 색이다.
  */
 @Composable
 private fun BudgetNote(spent: Long, budget: Long) {
     val remaining = budget - spent
     val over = remaining < 0
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = Spacing.xl, top = Spacing.xs),
-    ) {
-        BudgetCell("예산", budget.formatWon(), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-        BudgetCell("사용", spent.formatWon(), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-        BudgetCell(
-            label = if (over) "초과" else "남음",
-            value = (if (over) -remaining else remaining).formatWon(),
-            color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
+    Row(modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs)) {
+        Text(
+            text = "예산 ${budget.formatWon()} · ",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun BudgetCell(label: String, value: String, color: Color, modifier: Modifier) {
-    Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.moneyCaption, color = color, maxLines = 1)
+        Text(
+            text = remainingWord(remaining),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
