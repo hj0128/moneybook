@@ -7,6 +7,8 @@ import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.data.repository.withPerformance
 import com.hj0128.moneybook.ui.designsystem.component.benefitLines
+import com.hj0128.moneybook.ui.designsystem.component.performanceCycleLabel
+import com.hj0128.moneybook.ui.designsystem.component.performanceStatusText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -152,6 +154,25 @@ class PerformanceTest {
         assertNull(AccountPerformance(target = 1, period = PeriodUnit.MONTH, startDay = 1).storedStartDay)
         assertNull(AccountPerformance(target = 1, period = PeriodUnit.YEAR, startDay = 15).storedStartDay)
         assertEquals(15, AccountPerformance(target = 1, period = PeriodUnit.MONTH, startDay = 15).storedStartDay)
+    }
+
+    // ---- 화면 문구 ----
+
+    @Test
+    fun `실적 기간은 날짜로 적는다`() {
+        assertEquals("11월", performanceCycleLabel(card(), short = false, today = today))
+        assertEquals("10월 15일 ~ 11월 14일", performanceCycleLabel(card(startDay = 15), short = false, today = today))
+        assertEquals("10.15 ~ 11.14", performanceCycleLabel(card(startDay = 15), short = true, today = today))
+        assertEquals("2026년", performanceCycleLabel(card(period = PeriodUnit.YEAR), short = false, today = today))
+    }
+
+    @Test
+    fun `실적 상태는 다음 단계까지 남은 금액으로 말한다`() {
+        assertEquals("목표까지 100,000원", performanceStatusText(card(used = 200_000)))
+        assertEquals("목표 달성", performanceStatusText(card(used = 300_000)))
+        assertEquals("1단계까지 100,000원", performanceStatusText(card(steps = "700000", used = 200_000)))
+        assertEquals("1단계 달성 · 2단계까지 129,400원", performanceStatusText(card(steps = "700000", used = 570_600)))
+        assertEquals("모든 단계 달성", performanceStatusText(card(steps = "700000", used = 800_000)))
     }
 
     // ---- 혜택 ----

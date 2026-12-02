@@ -34,6 +34,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hj0128.moneybook.data.model.AccountBalance
+import java.time.LocalDate
+import com.hj0128.moneybook.data.model.PeriodUnit
+import com.hj0128.moneybook.data.model.PerformanceCycle
 import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
@@ -216,19 +219,25 @@ private fun LimitColumns(used: Long, limit: Long, word: String, overColor: Color
 }
 
 /**
- * 실적 막대. "이번 달 실적 180,000 / 300,000원 · 120,000원 남음" 한 줄과 막대.
+ * 실적 막대.
  *
- * 한도 막대와 같은 자리에 같은 순서로 숫자를 놓는다. 다만 한도는 남은 금액이 줄어드는 게
- * 좋은 소식이 아니고 실적은 막대가 차는 게 좋은 소식이라, 넘겨도 빨갛게 바꾸지 않고 "달성"으로 적는다.
+ * 목록([showProgress] = false)에서는 한 줄: "11.15 ~ 12.14 실적 570,600원 / 700,000원"과 막대.
+ * 카드에 들어가면 줄을 나눠 읽기 쉽게 한다:
+ *   실적 · 11월 15일 ~ 12월 14일
+ *   570,600원 / 700,000원
+ *   ▓▓▓▓▓▓▓▓▓▓░░░
+ *   1단계 달성 · 2단계까지 129,400원
  *
- * 혜택은 막대 아래에 적지 않는다. 한 번 등록하면 바뀌지 않는 내용이라 목록마다 되풀이하면 줄만 늘어난다.
- * 카드에 들어가면 맨 위 [BenefitCard] 에 단계별로 모아 보여준다.
+ * 기간은 "이번 달(15일~)" 대신 실제 날짜로 적는다. 15일부터 세는 카드는 "이번 달"이 달력의 이번 달과 달라서
+ * 말로 풀면 오히려 헷갈린다. 1일부터 세면 "12월", 매년이면 "2026년"이다.
+ *
+ * 한도와 달리 실적은 막대가 차는 게 좋은 소식이라 넘겨도 빨갛게 바꾸지 않고 "달성"으로 적는다.
+ * 혜택은 여기 적지 않는다. 카드에 들어가면 맨 위 [BenefitCard] 에 단계별로 모아 보여준다.
  */
 @Composable
 fun PerformanceGauge(
     account: AccountBalance,
     modifier: Modifier = Modifier,
-    // 목록에서는 "1단계 달성 · 129,400원 남음"을 빼고 막대만 둔다. 카드에 들어가면 함께 보여준다.
     showProgress: Boolean = true,
 ) {
     if (!account.hasPerformance) return
@@ -239,21 +248,33 @@ fun PerformanceGauge(
     val target = account.performanceNextTarget ?: tiers.last()
     val top = tiers.last()
     val doneColor = MaterialTheme.colorScheme.primary
-    val rightText = performanceProgressWord(account)
-    // 1일이 아닌 날부터 세면 "이번 달"이 달력의 이번 달과 다르다. 어느 날부터인지 붙인다.
-    val periodLabel = account.performancePeriodLabel +
-        account.performanceCustomStartDay?.let { "(${it}일~)" }.orEmpty()
+    val status = performanceStatusText(account)
 
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {
-            contentDescription = "${account.name} $periodLabel 실적 " +
-                "${used.formatWon()}, 목표 ${target.formatWon()}, $rightText"
+            contentDescription = "${account.name} ${performanceCycleLabel(account, short = false)} 실적 " +
+                "${used.formatWon()}, 목표 ${target.formatWon()}, $status"
         },
     ) {
-        val heading: @Composable () -> Unit = {
+        if (showProgress) {
+            Text(
+                text = "실적 · ${performanceCycleLabel(account, short = false)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(text = used.formatWon(), style = MaterialTheme.typography.moneyTitle, maxLines = 1)
+                Text(
+                    text = " / ${target.formatWon()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        } else {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = "$periodLabel 실적 ",
+                    text = "${performanceCycleLabel(account, short = true)} 실적 ",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -273,22 +294,7 @@ fun PerformanceGauge(
                 )
             }
         }
-        if (showProgress) {
-            // 한 줄에 다 들어가지 않으면 오른쪽 말을 아랫줄로 내린다. 목표 금액을 "700,00…"처럼 자르면 안 된다.
-            WrapTrailing(gap = 8.dp) {
-                heading()
-                Text(
-                    text = rightText,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (achieved) doneColor else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            }
-        } else {
-            heading()
-        }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Spacing.s))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -323,6 +329,46 @@ fun PerformanceGauge(
                 }
             }
         }
+        if (showProgress) {
+            Spacer(Modifier.height(Spacing.s))
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (achieved) doneColor else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/**
+ * 지금 실적 주기를 날짜로. 1일부터 세는 매월은 "12월", 다른 날부터 세면 "11월 15일 ~ 12월 14일"
+ * ([short] 면 "11.15 ~ 12.14"), 매년은 "2026년".
+ */
+fun performanceCycleLabel(account: AccountBalance, short: Boolean, today: LocalDate = LocalDate.now()): String {
+    val period = account.performancePeriod ?: return ""
+    val cycle = PerformanceCycle.current(period, account.performanceStartDay, today)
+    return when {
+        period == PeriodUnit.YEAR -> "${cycle.start.year}년"
+        cycle.start.dayOfMonth == 1 && cycle.end == cycle.start.withDayOfMonth(cycle.start.lengthOfMonth()) ->
+            "${cycle.start.monthValue}월"
+        short -> "${cycle.start.monthValue}.${cycle.start.dayOfMonth} ~ ${cycle.end.monthValue}.${cycle.end.dayOfMonth}"
+        else -> "${cycle.start.monthValue}월 ${cycle.start.dayOfMonth}일 ~ ${cycle.end.monthValue}월 ${cycle.end.dayOfMonth}일"
+    }
+}
+
+/**
+ * 실적이 어디까지 왔는지 한 문장.
+ * - 단계 없음: "목표까지 120,000원" / "목표 달성"
+ * - 단계 있음: "1단계까지 120,000원" / "1단계 달성 · 2단계까지 129,400원" / "모든 단계 달성"
+ */
+fun performanceStatusText(account: AccountBalance): String {
+    val reached = account.tiersReached(account.performanceUsed)
+    val remaining = account.performanceRemaining.formatWon()
+    return when {
+        account.performanceAchieved -> if (account.isTiered) "모든 단계 달성" else "목표 달성"
+        !account.isTiered -> "목표까지 $remaining"
+        reached == 0 -> "1단계까지 $remaining"
+        else -> "${reached}단계 달성 · ${reached + 1}단계까지 $remaining"
     }
 }
 
