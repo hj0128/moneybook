@@ -36,6 +36,7 @@ import androidx.navigation.navArgument
 import com.hj0128.moneybook.data.model.LedgerPeriod
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.ui.account.AccountManagerScreen
+import com.hj0128.moneybook.ui.account.AssetDetailScreen
 import com.hj0128.moneybook.ui.backup.BackupScreen
 import com.hj0128.moneybook.ui.budget.BudgetScreen
 import com.hj0128.moneybook.ui.category.CategoryManagerScreen
@@ -55,6 +56,11 @@ object Routes {
 
     /** 하단 바 '통계'. 카테고리·결제수단별 합계. */
     const val STATS = "stats"
+
+    /** 자산 상세. 자산 탭에서 자산을 누르면 온다(잔액과 그 자산의 모든 내역). */
+    const val ASSET_DETAIL = "asset/{accountId}"
+
+    fun assetDetail(accountId: Long): String = "asset/$accountId"
 
     /** 하단 바 '더보기'. 관리 화면과 설정. */
     const val MORE = "more"
@@ -250,6 +256,16 @@ private fun AppNavGraph(
                 onOpenTransaction = { navController.navigate(Routes.entryEdit(it)) },
             )
         }
+        composable(
+            route = Routes.ASSET_DETAIL,
+            arguments = listOf(navArgument("accountId") { type = NavType.LongType }),
+        ) { backStackEntry ->
+            AssetDetailScreen(
+                accountId = backStackEntry.arguments?.getLong("accountId") ?: 0L,
+                onBack = { navController.popBackStack() },
+                onOpenTransaction = { navController.navigate(Routes.entryEdit(it)) },
+            )
+        }
         composable(Routes.MORE) {
             MoreScreen(
                 onManageCategories = { navController.navigate(Routes.CATEGORY_MANAGER) },
@@ -279,12 +295,7 @@ private fun AppNavGraph(
         composable(Routes.ACCOUNT_MANAGER) {
             AccountManagerScreen(
                 onBack = null,
-                // 통계에서 결제수단을 눌렀을 때와 같은 상세. 이번 달 지출부터 보여준다.
-                onOpenAccount = { id ->
-                    navController.navigate(
-                        Routes.accountDetail(id, TransactionType.EXPENSE, LedgerPeriod.Month(YearMonth.now())),
-                    )
-                },
+                onOpenAccount = { id -> navController.navigate(Routes.assetDetail(id)) },
             )
         }
         composable(Routes.BACKUP) {

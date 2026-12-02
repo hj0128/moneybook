@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.ui.designsystem.component.BillingLine
 import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.ui.designsystem.component.BenefitCard
@@ -737,28 +738,5 @@ private fun HeaderItem(label: String, value: String, color: Color) {
             style = MaterialTheme.typography.titleMedium,
             color = color,
         )
-    }
-}
-
-/**
- * 신용카드의 다음 결제. "12월 14일 결제 · 1,203,400원".
- * 보고 있는 기간과 상관없이 늘 다음 결제일 기준이다. 통장에 얼마를 남겨 둬야 하는지가 카드에서 가장 먼저 궁금하다.
- */
-@Composable
-private fun BillingLine(account: AccountBalance) {
-    val date = account.billingPaymentDate?.takeIf { account.hasBilling } ?: return
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.l, vertical = Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "${date.monthValue}월 ${date.dayOfMonth}일 결제",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(account.billingAmount.formatWon(), style = MaterialTheme.typography.moneyTitle)
     }
 }

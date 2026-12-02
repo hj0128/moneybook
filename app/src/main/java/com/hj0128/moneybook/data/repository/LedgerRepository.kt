@@ -14,6 +14,7 @@ import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.local.entity.RecurringEntity
 import com.hj0128.moneybook.data.local.entity.TransactionEntity
 import com.hj0128.moneybook.data.model.AccountBalance
+import com.hj0128.moneybook.data.model.AccountEntry
 import com.hj0128.moneybook.data.model.BillingCycle
 import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
@@ -161,6 +162,10 @@ class LedgerRepository(
         type: TransactionType,
     ): Flow<List<CategoryTotal>> =
         transactionDao.observeAccountTotals(type, period.start.toEpochDay(), period.end.toEpochDay())
+
+    /** 자산 상세: 그 자산으로 들고 난 모든 내역. */
+    fun observeAccountEntries(accountId: Long, period: LedgerPeriod): Flow<List<AccountEntry>> =
+        transactionDao.observeForAccount(accountId, period.start.toEpochDay(), period.end.toEpochDay())
 
     fun observeAccountTransactions(
         period: LedgerPeriod,

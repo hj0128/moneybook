@@ -11,6 +11,7 @@ import com.hj0128.moneybook.data.model.CategoryTotal
 import com.hj0128.moneybook.data.model.ExportRow
 import com.hj0128.moneybook.data.model.MonthTotal
 import com.hj0128.moneybook.data.model.SearchCandidate
+import com.hj0128.moneybook.data.model.AccountEntry
 import com.hj0128.moneybook.data.model.TransactionDetail
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.data.model.UncategorizedTotal
@@ -57,6 +58,45 @@ interface TransactionDao {
         """
     )
     fun observeBetween(startEpochDay: Long, endEpochDay: Long): Flow<List<TransactionDetail>>
+
+    /**
+     * 한 자산으로 들고 난 모든 내역(수입·지출·이체). 이 계좌에 연결된 체크카드로 쓴 것도 넣는다.
+     * 잔액이 그 내역들로 움직이니, 잔액과 같은 범위여야 목록을 보고 잔액을 납득할 수 있다.
+     */
+    @Query(
+        """
+        SELECT t.id AS id,
+               t.amount AS amount,
+               t.type AS type,
+               t.date_epoch_day AS date_epoch_day,
+               t.merchant AS merchant,
+               t.memo AS memo,
+               t.category_id AS category_id,
+               c.name AS category_name,
+               c.color_argb AS category_color,
+               t.account_id AS account_id,
+               t.excluded_from_performance AS excluded_from_performance,
+               a.name AS account_name,
+               ta.name AS to_account_name,
+               t.split_group_id AS split_group_id,
+               t.recurring_id AS recurring_id,
+               CASE
+                   WHEN t.type = 'INCOME' THEN 1
+                   WHEN t.type = 'TRANSFER'
+                        AND (t.to_account_id = :accountId OR ta.linked_account_id = :accountId) THEN 1
+                   ELSE 0
+               END AS incoming
+        FROM transactions AS t
+        LEFT JOIN categories AS c ON c.id = t.category_id
+        LEFT JOIN accounts AS a ON a.id = t.account_id
+        LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
+        WHERE t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
+          AND (t.account_id = :accountId OR t.to_account_id = :accountId
+               OR a.linked_account_id = :accountId OR ta.linked_account_id = :accountId)
+        ORDER BY t.date_epoch_day DESC, t.created_at DESC
+        """
+    )
+    fun observeForAccount(accountId: Long, startEpochDay: Long, endEpochDay: Long): Flow<List<AccountEntry>>
 
     /**
      * 월별 탭용. 12개월치를 한 번의 쿼리로 집계한다.

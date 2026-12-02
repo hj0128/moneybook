@@ -42,6 +42,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -73,6 +76,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.ui.designsystem.component.AddActionButton
 import com.hj0128.moneybook.ui.designsystem.component.BenefitCard
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
+import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
+import com.hj0128.moneybook.ui.designsystem.theme.moneyHero
+import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.AccountNode
@@ -172,6 +178,7 @@ fun AccountManagerScreen(
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
+                    item(key = "total") { RemainingCard(accounts) }
                     items(accounts, key = { it.id }) { account ->
                         AccountRow(
                             account = account,
@@ -208,7 +215,52 @@ fun AccountManagerScreen(
     }
 }
 
-/** 자산 한 줄. 줄을 누르면 상세로 가고, 수정은 연필로만 한다. */
+/**
+ * 자산 탭 맨 위. 지금 남은 돈을 가장 크게 둔다. 자산 탭에 들어오는 이유가 대개 "지금 얼마 있지"라서다.
+ *
+ * 남은 돈 = 가진 돈(현금·계좌·포인트 잔액) - 갚을 카드값(신용카드에 쌓인, 아직 안 낸 돈).
+ * 신용카드 잔액은 쓴 만큼 마이너스로 쌓이니 모든 잔액을 더하면 곧 남은 돈이다.
+ * 연결 계좌가 있는 체크카드는 잔액이 0이라 더해도 바뀌지 않는다(그 계좌 잔액에 이미 들어 있다).
+ */
+@Composable
+private fun RemainingCard(accounts: List<AccountBalance>) {
+    val owned = accounts.filter { !it.type.isCredit }.sumOf { it.balance }
+    val cardDebt = -accounts.filter { it.type.isCredit }.sumOf { it.balance }.coerceAtMost(0L)
+    val remaining = owned - cardDebt
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(modifier = Modifier.padding(Spacing.l)) {
+            Text("남은 돈", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = remaining.formatWon(),
+                style = MaterialTheme.typography.moneyHero,
+                color = if (remaining < 0) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(Spacing.m))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("가진 돈", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(owned.formatWon(), style = MaterialTheme.typography.moneyTitle, maxLines = 1)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("갚을 카드값", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(cardDebt.formatWon(), style = MaterialTheme.typography.moneyTitle, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 자산 한 줄. 이름 · 종류 왼쪽, 잔액은 오른쪽에 크게. 내역 줄과 같은 자리에 금액이 온다.
+ * 줄을 누르면 상세로 간다. 한도·실적은 상세에서 본다. 고치고 지우기는 ⋮ 에 모았다.
+ */
 @Composable
 private fun AccountRow(
     account: AccountBalance,
@@ -216,70 +268,70 @@ private fun AccountRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "${account.name} 자세히 보기", onClick = onOpen),
+            .clickable(onClickLabel = "${account.name} 자세히 보기", onClick = onOpen)
+            .padding(start = Spacing.l)
+            .heightIn(min = 64.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Spacing.l, end = Spacing.xs)
-                .heightIn(min = 64.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(Color(account.colorArgb)),
+                .size(12.dp)
+                .clip(CircleShape)
+                .background(Color(account.colorArgb)),
+        )
+        Spacer(Modifier.width(Spacing.l))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = account.name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.width(Spacing.m))
-            Column(modifier = Modifier.weight(1f)) {
+            // 체크카드는 어느 계좌에서 빠지는지 붙인다. 이름이 곧 종류면("현금") 종류는 되풀이하지 않는다.
+            val subtitle = account.linkedAccountName?.let { "${account.type.label} · $it" }
+                ?: account.type.label.takeIf { it != account.name }
+            if (subtitle != null) {
                 Text(
-                    text = account.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = account.typeAndBalance(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            RowActions(name = account.name, onEdit = onEdit, onDelete = onDelete)
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.outline,
-            )
-            Spacer(Modifier.width(Spacing.s))
         }
-        LimitBar(account)
+        if (account.linkedAccountName == null) {
+            Spacer(Modifier.width(Spacing.m))
+            Text(
+                text = account.balance.formatWon(),
+                style = MaterialTheme.typography.moneyRow,
+                color = if (account.balance < 0) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
+        RowMenu(name = account.name, onEdit = onEdit, onDelete = onDelete)
     }
 }
 
-/**
- * 한도·실적 막대. 버튼 아래까지 넓게 쓴다. 버튼 옆 좁은 칸에 넣으면 "X원 남음"이 잘린다.
- * 이름 글자가 시작하는 자리(여백 16 + 점 12 + 간격 12)에 맞춘다.
- */
+/** 고치기·지우기 메뉴. 줄마다 연필·휴지통을 늘어놓으면 잔액보다 버튼이 먼저 눈에 들어온다. */
 @Composable
-private fun LimitBar(account: AccountBalance) {
-    if (account.hasLimit) {
-        LimitGauge(
-            account = account,
-            modifier = Modifier.padding(start = 40.dp, end = Spacing.l, bottom = Spacing.m),
-        )
-    }
-    if (account.hasPerformance) {
-        PerformanceGauge(
-            account = account,
-            modifier = Modifier.padding(start = 40.dp, end = Spacing.l, bottom = Spacing.m),
-            showProgress = false,
-        )
+private fun RowMenu(name: String, onEdit: () -> Unit, onDelete: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = "$name 메뉴",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("수정") }, onClick = { expanded = false; onEdit() })
+            DropdownMenuItem(text = { Text("삭제") }, onClick = { expanded = false; onDelete() })
+        }
     }
 }
 
@@ -318,26 +370,6 @@ private fun LinkedAccountPicker(accounts: List<AccountBalance>, selectedId: Long
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun RowActions(name: String, onEdit: () -> Unit, onDelete: () -> Unit) {
-    IconButton(onClick = onEdit) {
-        Icon(
-            imageVector = Icons.Rounded.Edit,
-            contentDescription = "$name 수정",
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    IconButton(onClick = onDelete) {
-        Icon(
-            imageVector = Icons.Rounded.Delete,
-            contentDescription = "$name 삭제",
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

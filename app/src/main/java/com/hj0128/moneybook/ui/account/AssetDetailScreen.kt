@@ -1,0 +1,213 @@
+package com.hj0128.moneybook.ui.account
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hj0128.moneybook.data.model.AccountBalance
+import com.hj0128.moneybook.ui.designsystem.component.BenefitCard
+import com.hj0128.moneybook.ui.designsystem.component.BillingLine
+import com.hj0128.moneybook.ui.designsystem.component.LimitGauge
+import com.hj0128.moneybook.ui.designsystem.component.MbTopAppBar
+import com.hj0128.moneybook.ui.designsystem.component.MoneyText
+import com.hj0128.moneybook.ui.designsystem.component.MoneyTone
+import com.hj0128.moneybook.ui.designsystem.component.PerformanceGauge
+import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
+import com.hj0128.moneybook.ui.designsystem.theme.Spacing
+import com.hj0128.moneybook.ui.designsystem.theme.moneyHero
+import com.hj0128.moneybook.ui.designsystem.theme.moneyTitle
+import com.hj0128.moneybook.ui.ledger.DayHeader
+import com.hj0128.moneybook.ui.ledger.TransactionDivider
+import com.hj0128.moneybook.ui.ledger.TransactionRow
+import com.hj0128.moneybook.util.formatWon
+
+/**
+ * 자산 상세. 맨 위에 지금 잔액, 그 아래 이 달에 들어온 돈 | 나간 돈, 그리고 그 자산의 모든 내역.
+ * 카드면 혜택·결제 예정·한도·실적을 잔액 카드 아래에 둔다. 내역 탭과 같은 모양(카드 → 칩 → 날짜별 목록)이다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AssetDetailScreen(
+    accountId: Long,
+    onBack: () -> Unit,
+    onOpenTransaction: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: AssetDetailViewModel = viewModel(key = "asset-$accountId", factory = AssetDetailViewModel.factory(accountId)),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val account = state.account
+
+    Scaffold(
+        modifier = modifier,
+        topBar = { MbTopAppBar(title = account?.name.orEmpty(), onBack = onBack) },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(bottom = Spacing.xl),
+        ) {
+            item(key = "period") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = viewModel::showPrevious) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "이전 달")
+                    }
+                    Text(
+                        text = "${state.month.year}년 ${state.month.monthValue}월",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = Spacing.s),
+                    )
+                    IconButton(onClick = viewModel::showNext) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "다음 달")
+                    }
+                }
+            }
+            if (account != null) {
+                item(key = "balance") { BalanceCard(account = account, incoming = state.incoming, outgoing = state.outgoing) }
+                item(key = "extras") { CardExtras(account) }
+            }
+            item(key = "filter") {
+                Row(
+                    modifier = Modifier.padding(horizontal = Spacing.l),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                ) {
+                    EntryFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = filter == state.filter,
+                            onClick = { viewModel.selectFilter(filter) },
+                            label = { Text(filter.label) },
+                        )
+                    }
+                }
+            }
+            if (state.groups.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = if (state.hasAny) "이 달에는 ${state.filter.label} 내역이 없습니다." else "이 달의 내역이 없습니다.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Spacing.xxl),
+                    )
+                }
+            }
+            state.groups.forEach { group ->
+                item(key = "header-${group.date}") { DayHeader(group) }
+                items(group.items, key = { it.id }) { item ->
+                    TransactionRow(
+                        item = item,
+                        parts = state.partsOf(item),
+                        // 지우기는 내역을 열어서 한다. 자산을 보다가 길게 눌러 잘못 지우면 어디 있던 건지 찾기 어렵다.
+                        onLongClick = {},
+                        onClick = { onOpenTransaction(item.id) },
+                    )
+                    if (item.id != group.items.last().id) TransactionDivider()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 잔액 카드. 지금 잔액을 크게, 그 아래 이 달에 들어온 돈 | 나간 돈.
+ * 연결 계좌가 있는 체크카드는 잔액이 없다(그 계좌에서 빠진다). 잔액 자리에 어느 계좌인지 적는다.
+ */
+@Composable
+private fun BalanceCard(account: AccountBalance, incoming: Long, outgoing: Long) {
+    val linked = account.linkedAccountName
+    val expense = LocalLedgerColors.current.expense
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(modifier = Modifier.padding(Spacing.l)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Color(account.colorArgb)),
+                )
+                Spacer(Modifier.width(Spacing.s))
+                Text(
+                    text = if (linked != null) "${account.type.label} · ${linked}에서 빠짐" else "${account.type.label} 잔액",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (linked == null) {
+                Text(
+                    text = account.balance.formatWon(),
+                    style = MaterialTheme.typography.moneyHero,
+                    color = if (account.balance < 0) expense else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(Spacing.m))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("들어온 돈", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyText(incoming, MoneyTone.INCOME, signed = false, style = MaterialTheme.typography.moneyTitle)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("나간 돈", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyText(outgoing, MoneyTone.EXPENSE, signed = false, style = MaterialTheme.typography.moneyTitle)
+                }
+            }
+        }
+    }
+}
+
+/** 카드의 혜택·결제 예정, 한도·실적. 해당하는 것만 나온다. 잔액보다 뒤라 잔액 카드 아래에 둔다. */
+@Composable
+private fun CardExtras(account: AccountBalance) {
+    Column {
+        BenefitCard(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+        BillingLine(account)
+        if (account.hasLimit) LimitGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+        if (account.hasPerformance) PerformanceGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+    }
+}

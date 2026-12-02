@@ -470,3 +470,26 @@ fun limitSummary(account: AccountBalance): String =
 /** 한 줄 요약. "이번 달 실적 30,000원 남음" / "이번 달 실적 달성" / "이번 달 실적 1단계 달성 · 180,000원 남음". */
 fun performanceSummary(account: AccountBalance): String =
     "${account.performancePeriodLabel} 실적 ${performanceProgressWord(account)}"
+
+/**
+ * 신용카드의 다음 결제. "12월 14일 결제 · 1,203,400원".
+ * 보고 있는 기간과 상관없이 늘 다음 결제일 기준이다. 통장에 얼마를 남겨 둬야 하는지가 카드에서 가장 먼저 궁금하다.
+ */
+@Composable
+fun BillingLine(account: AccountBalance) {
+    val date = account.billingPaymentDate?.takeIf { account.hasBilling } ?: return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "${date.monthValue}월 ${date.dayOfMonth}일 결제",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(account.billingAmount.formatWon(), style = MaterialTheme.typography.moneyTitle)
+    }
+}
