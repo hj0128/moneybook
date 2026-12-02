@@ -102,7 +102,7 @@ fun AssetDetailScreen(
             }
             if (account != null) {
                 item(key = "balance") { BalanceCard(account = account, incoming = state.incoming, outgoing = state.outgoing) }
-                item(key = "extras") { CardExtras(account) }
+                item(key = "extras") { CardExtras(account, state) }
             }
             item(key = "filter") {
                 Row(
@@ -208,13 +208,17 @@ private fun BalanceCard(account: AccountBalance, incoming: Long, outgoing: Long)
     }
 }
 
-/** 카드의 혜택·결제 예정, 한도·실적. 해당하는 것만 나온다. 잔액보다 뒤라 잔액 카드 아래에 둔다. */
+/**
+ * 카드의 혜택·결제, 한도·실적. 해당하는 것만 나온다. 잔액보다 뒤라 잔액 카드 아래에 둔다.
+ * 결제는 보고 있는 달의 결제다. 한도·실적은 "지금" 상태라 이번 달을 볼 때만 보여준다.
+ */
 @Composable
-private fun CardExtras(account: AccountBalance) {
+private fun CardExtras(account: AccountBalance, state: AssetDetailUiState) {
+    val current = state.isCurrentMonth
     Column {
-        BenefitCard(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
-        BillingLine(account)
-        if (account.hasLimit) LimitGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
-        if (account.hasPerformance) PerformanceGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+        BenefitCard(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s), showProgress = current)
+        state.billing?.let { BillingLine(it, state.billingAmount) }
+        if (current && account.hasLimit) LimitGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+        if (current && account.hasPerformance) PerformanceGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
     }
 }

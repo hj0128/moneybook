@@ -23,6 +23,10 @@ data class BillingCycle(val paymentDate: LocalDate, val start: LocalDate, val en
             return forPayment(payment, statementStartDay ?: 1)
         }
 
+        /** [month] 에 있는 결제. 자산 상세에서 지난 달을 볼 때 그 달에 낸 결제를 보여준다. */
+        fun inMonth(billingDay: Int, statementStartDay: Int?, month: YearMonth): BillingCycle =
+            forPayment(dayIn(month, billingDay), statementStartDay ?: 1)
+
         /** [payment] 에 낼 이용 기간. 결제일이나 그 전에 끝나는 가장 늦은 기간이다. */
         fun forPayment(payment: LocalDate, startDay: Int): BillingCycle {
             val payMonth = YearMonth.from(payment)

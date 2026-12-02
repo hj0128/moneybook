@@ -160,6 +160,18 @@ interface AccountDao {
     )
     fun observeBillingDays(from: Long): Flow<List<PerformanceDay>>
 
+    /** 한 카드로 [start] ~ [end] 에 쓴 돈(환불 뺀 값). 자산 상세에서 그 달 결제 금액을 셀 때. */
+    @Query(
+        """
+        SELECT IFNULL(SUM(CASE type WHEN 'INCOME' THEN -amount ELSE amount END), 0)
+        FROM transactions
+        WHERE account_id = :accountId
+          AND type IN ('EXPENSE', 'INCOME')
+          AND date_epoch_day BETWEEN :start AND :end
+        """
+    )
+    fun observeCardSpend(accountId: Long, start: Long, end: Long): Flow<Long>
+
     @Query("SELECT category_id FROM account_performance_exclusions WHERE account_id = :accountId")
     suspend fun excludedCategoryIds(accountId: Long): List<Long>
 

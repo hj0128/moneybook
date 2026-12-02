@@ -163,6 +163,11 @@ class LedgerRepository(
     ): Flow<List<CategoryTotal>> =
         transactionDao.observeAccountTotals(type, period.start.toEpochDay(), period.end.toEpochDay())
 
+    /** 카드 결제 한 번에 낼 금액. 0 아래로는 내려가지 않는다(환불이 더 많으면 낼 돈이 없다). */
+    fun observeBillingAmount(accountId: Long, cycle: BillingCycle): Flow<Long> =
+        accountDao.observeCardSpend(accountId, cycle.start.toEpochDay(), cycle.end.toEpochDay())
+            .map { it.coerceAtLeast(0L) }
+
     /** 자산 상세: 그 자산으로 들고 난 모든 내역. */
     fun observeAccountEntries(accountId: Long, period: LedgerPeriod): Flow<List<AccountEntry>> =
         transactionDao.observeForAccount(accountId, period.start.toEpochDay(), period.end.toEpochDay())

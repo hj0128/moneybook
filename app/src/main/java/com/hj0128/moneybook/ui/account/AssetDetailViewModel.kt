@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hj0128.moneybook.appContainer
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.AccountEntry
+import com.hj0128.moneybook.data.model.BillingCycle
 import com.hj0128.moneybook.data.model.LedgerPeriod
 import com.hj0128.moneybook.data.model.TransactionDetail
 import com.hj0128.moneybook.data.repository.LedgerRepository
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.YearMonth
 
@@ -43,7 +46,13 @@ data class AssetDetailUiState(
     val splitParts: Map<Long, List<TransactionDetail>> = emptyMap(),
     /** 필터 전에 이 달 내역이 하나라도 있는지. "없음"과 "걸러져서 없음"을 구분한다. */
     val hasAny: Boolean = false,
+    /** 결제일을 적은 신용카드면 이 달에 있는 결제와 그 금액. */
+    val billing: BillingCycle? = null,
+    val billingAmount: Long = 0L,
 ) {
+    /** 이번 달을 보는지. 한도·실적처럼 "지금" 상태는 이번 달을 볼 때만 보여준다. */
+    val isCurrentMonth: Boolean get() = month == YearMonth.now()
+
     fun partsOf(item: TransactionDetail): List<TransactionDetail> =
         item.splitGroupId?.let { splitParts[it] }.orEmpty()
 }
@@ -63,12 +72,23 @@ class AssetDetailViewModel(
     private val month = MutableStateFlow(YearMonth.now())
     private val filter = MutableStateFlow(EntryFilter.ALL)
 
+    private val account = repository.observeAccount(accountId)
+
+    /** 보고 있는 달에 있는 결제. 9월을 보면 9월에 낸 결제다(늘 다음 결제를 보여주면 지난 달에도 12월 결제가 보인다). */
+    private val billing = combine(account, month) { account, month ->
+        val day = account?.billingDay?.takeIf { account.type.isCredit }
+        day?.let { BillingCycle.inMonth(it, account.statementStartDay, month) }
+    }.flatMapLatest { cycle ->
+        if (cycle == null) flowOf(null to 0L) else repository.observeBillingAmount(accountId, cycle).map { cycle to it }
+    }
+
     val state: StateFlow<AssetDetailUiState> = combine(
-        repository.observeAccount(accountId),
+        account,
         month.flatMapLatest { repository.observeAccountEntries(accountId, LedgerPeriod.Month(it)) },
         month,
         filter,
-    ) { account, entries, month, filter ->
+        billing,
+    ) { account, entries, month, filter, billing ->
         val shown = entries.filter { entry ->
             when (filter) {
                 EntryFilter.ALL -> true
@@ -85,6 +105,8 @@ class AssetDetailViewModel(
             groups = shown.collapseSplits().toDayGroups(),
             splitParts = shown.splitPartsByGroup(),
             hasAny = entries.isNotEmpty(),
+            billing = billing.first,
+            billingAmount = billing.second,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssetDetailUiState())
 

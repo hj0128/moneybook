@@ -403,8 +403,10 @@ fun benefitLines(account: AccountBalance): List<BenefitLine> {
 fun BenefitCard(
     account: AccountBalance,
     modifier: Modifier = Modifier,
+    // 지금 실적으로 채운 단계에 체크한다. 지난 달을 볼 때는 지금 실적이 그 달과 상관없어 체크를 뺀다.
+    showProgress: Boolean = true,
 ) {
-    val lines = benefitLines(account)
+    val lines = benefitLines(account).map { if (showProgress) it else it.copy(reached = false) }
     if (lines.isEmpty()) return
     OutlinedCard(
         modifier = modifier.fillMaxWidth(),
@@ -525,28 +527,26 @@ fun performanceSummary(account: AccountBalance): String =
     "${account.performancePeriodLabel} 실적 ${performanceProgressWord(account)}"
 
 /**
- * 신용카드의 다음 결제. "12월 14일 결제 (11월 1일 ~ 11월 30일) · 1,203,400원".
- * 어느 기간에 쓴 돈인지 붙여야 실적·잔액과 숫자가 왜 다른지 알 수 있다.
- * 보고 있는 기간과 상관없이 늘 다음 결제일 기준이다. 통장에 얼마를 남겨 둬야 하는지가 카드에서 가장 먼저 궁금하다.
+ * 신용카드 결제 한 줄. "12월 14일 결제 예정 (11월 15일 ~ 12월 14일) · 764,100원".
+ * 어느 기간에 쓴 돈인지 붙여야 실적·잔액과 숫자가 왜 다른지 알 수 있다. 지난 결제는 "예정"을 뺀다.
  */
 @Composable
-fun BillingLine(account: AccountBalance) {
-    val date = account.billingPaymentDate?.takeIf { account.hasBilling } ?: return
+fun BillingLine(cycle: BillingCycle, amount: Long, today: LocalDate = LocalDate.now()) {
+    val date = cycle.paymentDate
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.l, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val cycle = billingCycleOf(account) ?: return
         Text(
-            text = "${date.monthValue}월 ${date.dayOfMonth}일 결제 (${cycle.start.monthValue}월 ${cycle.start.dayOfMonth}일 ~ " +
-                "${cycle.end.monthValue}월 ${cycle.end.dayOfMonth}일)",
+            text = "${date.monthValue}월 ${date.dayOfMonth}일 결제" + (if (date.isBefore(today)) "" else " 예정") +
+                " (${cycle.start.monthValue}월 ${cycle.start.dayOfMonth}일 ~ ${cycle.end.monthValue}월 ${cycle.end.dayOfMonth}일)",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Text(account.billingAmount.formatWon(), style = MaterialTheme.typography.moneyTitle)
+        Text(amount.formatWon(), style = MaterialTheme.typography.moneyTitle)
     }
 }
 

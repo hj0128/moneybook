@@ -70,4 +70,13 @@ class BillingCycleTest {
         assertEquals(d("2027-01-01"), cycle.start)
         assertEquals(d("2027-01-31"), cycle.end)
     }
+
+    @Test
+    fun `그 달에 있는 결제`() {
+        val cycle = BillingCycle.inMonth(billingDay = 14, statementStartDay = 15, month = java.time.YearMonth.of(2026, 9))
+
+        assertEquals(d("2026-09-14"), cycle.paymentDate)
+        assertEquals(d("2026-08-15"), cycle.start)
+        assertEquals(d("2026-09-14"), cycle.end)
+    }
 }
