@@ -61,9 +61,6 @@ import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.data.model.UncategorizedTotal
 import com.hj0128.moneybook.ui.designsystem.component.RangePickerDialog
 import com.hj0128.moneybook.ui.designsystem.component.UsageGauge
-import com.hj0128.moneybook.ui.designsystem.component.limitSummary
-import com.hj0128.moneybook.ui.designsystem.component.performancePrevWord
-import com.hj0128.moneybook.ui.designsystem.component.performanceSummary
 import com.hj0128.moneybook.ui.designsystem.component.remainingWord
 import com.hj0128.moneybook.ui.designsystem.theme.LocalLedgerColors
 import com.hj0128.moneybook.util.formatWon
@@ -376,42 +373,30 @@ private fun UncategorizedRow(
 }
 
 /**
- * 한도 자산 줄 아래의 한 줄. "올해 한도 380,000원 남음".
+ * 한도 자산 줄 아래의 한 줄. "올해 한도 1,000,000원 · 157,500원 남음". 예산 줄과 같은 모양이다.
  *
  * 오른쪽 금액은 다른 줄처럼 고른 기간에 쓴 돈이고, 이 줄은 기간과 상관없이 늘 지금
  * 주기(올해/이번 달) 기준이다. 지난 달을 보고 있어도 "지금 얼마 남았나"가 궁금하기 때문이다.
- * 그래서 "올해"를 앞에 붙여 둔다.
+ * 실적은 적지 않는다. 결제수단 목록에서 궁금한 건 한도이고, 실적은 카드에 들어가면 본다.
  */
 @Composable
 private fun LimitNote(account: AccountBalance) {
+    val limit = account.limitAmount ?: return
     if (!account.hasLimit) return
     val over = account.limitRemaining < 0
-    val text = limitSummary(account)
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        // 넘겼을 때만 지출 색. 평소에는 보조 글씨라 눈에 띄지 않아야 한다.
-        color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs),
-    )
-}
-
-/**
- * 실적 자산 줄 아래의 한 줄. "이번 달 실적 120,000원 남음 · 지난달 달성".
- *
- * 한도 줄처럼 고른 기간과 상관없이 늘 지금 주기 기준이다.
- */
-@Composable
-private fun PerformanceNote(account: AccountBalance) {
-    if (!account.hasPerformance) return
-    val now = performanceSummary(account)
-    val prev = "${account.performancePrevLabel} ${performancePrevWord(account)}"
-    Text(
-        text = "$now · $prev",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs),
-    )
+    Row(modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xxs)) {
+        Text(
+            text = "${account.limitPeriodLabel} 한도 ${limit.formatWon()} · ",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = remainingWord(account.limitRemaining),
+            style = MaterialTheme.typography.bodySmall,
+            // 넘겼을 때만 지출 색. 평소에는 보조 글씨라 눈에 띄지 않아야 한다.
+            color = if (over) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**
@@ -520,10 +505,7 @@ private fun CategoryRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        limit?.let {
-            LimitNote(it)
-            PerformanceNote(it)
-        }
+        limit?.let { LimitNote(it) }
         budget?.let { BudgetNote(spent = item.total, budget = it) }
         Spacer(Modifier.height(Spacing.s))
         // 비중 막대는 카테고리 색을 그대로 쓴다. 목록의 색 점과 같은 색이라 눈으로 잇기 쉽다.
