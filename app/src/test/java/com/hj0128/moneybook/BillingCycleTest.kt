@@ -44,6 +44,15 @@ class BillingCycleTest {
     }
 
     @Test
+    fun `결제일에 끝나는 기간은 그 결제다`() {
+        val cycle = BillingCycle.next(billingDay = 14, statementStartDay = 15, today = d("2026-12-02"))
+
+        assertEquals(d("2026-12-14"), cycle.paymentDate)
+        assertEquals(d("2026-11-15"), cycle.start)
+        assertEquals(d("2026-12-14"), cycle.end)
+    }
+
+    @Test
     fun `기간이 결제일보다 늦게 끝나면 한 달 앞 기간`() {
         // 결제일 1일, 18일부터: 12/1 결제는 10/18 ~ 11/17 쓴 돈이다.
         val cycle = BillingCycle.next(billingDay = 1, statementStartDay = 18, today = d("2026-11-20"))

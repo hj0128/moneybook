@@ -7,7 +7,8 @@ import java.time.YearMonth
  * 신용카드 결제 한 번. [paymentDate] 에 [start] ~ [end](양 끝 포함)에 쓴 돈을 낸다.
  *
  * 이용 기간은 "전월 N일 ~ 이번 달 N-1일" 꼴이다. N 이 1이면 전월 1일 ~ 전월 말일이다.
- * 그렇게 잡은 기간이 결제일과 같거나 늦게 끝나면(결제일 1일에 전월 18일 ~ 이번 달 17일처럼) 한 달 앞 기간을 낸다.
+ * 그렇게 잡은 기간이 결제일보다 늦게 끝나면(결제일 1일에 전월 18일 ~ 이번 달 17일처럼) 한 달 앞 기간을 낸다.
+ * 결제일에 끝나는 기간(결제일 14일에 전월 15일 ~ 이번 달 14일)은 그대로 그 결제다. 수정 창이 그렇게 안내한다.
  * 그 달에 그 날이 없으면(31일) 그 달 마지막 날로 친다. 실적 주기와 같은 규칙이다.
  */
 data class BillingCycle(val paymentDate: LocalDate, val start: LocalDate, val end: LocalDate) {
@@ -22,14 +23,14 @@ data class BillingCycle(val paymentDate: LocalDate, val start: LocalDate, val en
             return forPayment(payment, statementStartDay ?: 1)
         }
 
-        /** [payment] 에 낼 이용 기간. 결제일보다 먼저 끝나는 가장 늦은 기간이다. */
+        /** [payment] 에 낼 이용 기간. 결제일이나 그 전에 끝나는 가장 늦은 기간이다. */
         fun forPayment(payment: LocalDate, startDay: Int): BillingCycle {
             val payMonth = YearMonth.from(payment)
             for (back in 1L..3L) {
                 val startMonth = payMonth.minusMonths(back)
                 val start = dayIn(startMonth, startDay)
                 val end = dayIn(startMonth.plusMonths(1), startDay).minusDays(1)
-                if (end.isBefore(payment)) return BillingCycle(payment, start, end)
+                if (!end.isAfter(payment)) return BillingCycle(payment, start, end)
             }
             // 시작일이 1~31 이면 위에서 반드시 찾는다. 여기까지 오면 전월 한 달로 둔다.
             val prev = payMonth.minusMonths(1)
