@@ -446,8 +446,9 @@ private fun StatsSummaryCard(state: CategoryUiState, onOpenBudget: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(modifier = Modifier.padding(Spacing.l)) {
+            // 지출/수입은 바로 위 버튼에 이미 적혀 있다. "합계"는 내역 탭에서 수입 - 지출의 뜻으로 쓰여 피한다.
             Text(
-                text = state.type.label,
+                text = "총액",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
