@@ -282,9 +282,13 @@ private fun AccountRow(
             )
             // 체크카드는 어느 계좌에서 빠지는지, 결제일 있는 신용카드는 언제 결제인지 붙인다.
             // 이름이 곧 종류면("현금") 종류는 되풀이하지 않는다.
+            // 신용카드는 큰 금액이 안 낸 돈 전부라, 아래에 다음 결제(없으면 이번 달 사용)를 작게 붙인다.
             val subtitle = account.linkedAccountName?.let { "${account.type.label} · $it" }
-                ?: payDate?.let { "${account.type.label} · ${it.monthValue}/${it.dayOfMonth} 결제" }
-                ?: "${account.type.label} · ${LocalDate.now().monthValue}월 사용".takeIf { account.type.isCredit }
+                ?: payDate?.let {
+                    "${account.type.label} · ${it.monthValue}/${it.dayOfMonth} 결제 ${account.billingAmount.formatWon()}"
+                }
+                ?: "${account.type.label} · ${LocalDate.now().monthValue}월 사용 ${account.monthSpend.formatWon()}"
+                    .takeIf { account.type.isCredit }
                 ?: account.type.label.takeIf { it != account.name }
             if (subtitle != null) {
                 Text(
@@ -297,14 +301,8 @@ private fun AccountRow(
             }
         }
         if (account.linkedAccountName == null) {
-            // 결제일 있는 신용카드는 잔액(안 갚은 돈 전부) 대신 다음 결제 금액. 카드 상세 맨 위와 같은 숫자다.
-            // 나갈 돈이라 마이너스로 적는다(신용카드는 늘 빼는 쪽이다).
-            // 결제일을 안 적은 신용카드는 결제 금액을 셀 수 없으니 이번 달 쓴 돈. 어느 쪽이든 기간이 있는 숫자다.
-            val amount = when {
-                payDate != null -> -account.billingAmount
-                account.type.isCredit -> -account.monthSpend
-                else -> account.balance
-            }
+            // 모든 줄이 잔액이다. 신용카드는 안 낸 돈 전부라 마이너스. 그래서 줄을 다 더하면 맨 위 순자산이 된다.
+            val amount = account.balance
             Spacer(Modifier.width(Spacing.m))
             Text(
                 text = amount.formatWon(),
