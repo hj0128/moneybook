@@ -227,7 +227,7 @@ private fun LimitColumns(used: Long, limit: Long, word: String, overColor: Color
  *   실적 · 11월 15일 ~ 12월 14일
  *   570,600원 / 700,000원
  *   ▓▓▓▓▓▓▓▓▓▓░░░
- *   1단계 달성 · 2단계까지 129,400원
+ * 어디까지 왔는지("1단계 달성 · 2단계까지 129,400원")는 제목 "실적" 옆에 작게 붙인다.
  *
  * 기간은 "이번 달(15일~)" 대신 실제 날짜로 적는다. 15일부터 세는 카드는 "이번 달"이 달력의 이번 달과 달라서
  * 말로 풀면 오히려 헷갈린다. 1일부터 세면 "12월", 매년이면 "2026년"이다.
@@ -264,11 +264,21 @@ fun PerformanceGauge(
             }
             val billing = billingCycleOf(account)
             val sameAsBilling = cycle != null && billing != null && cycle.start == billing.start && cycle.end == billing.end
-            Text(
-                text = if (sameAsBilling) "실적" else "실적 · ${performanceCycleLabel(account, short = false)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // 어디까지 왔는지("모든 단계 달성", "1단계 달성 · 2단계까지 …")는 제목 옆에 작게. 막대가 이미 크게 보여준다.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (sameAsBilling) "실적" else "실적 · ${performanceCycleLabel(account, short = false)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "  $status",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (achieved) doneColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(text = used.formatWon(), style = MaterialTheme.typography.moneyTitle, maxLines = 1)
                 Text(
@@ -335,14 +345,6 @@ fun PerformanceGauge(
                     )
                 }
             }
-        }
-        if (showProgress) {
-            Spacer(Modifier.height(Spacing.s))
-            Text(
-                text = status,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (achieved) doneColor else MaterialTheme.colorScheme.onSurface,
-            )
         }
     }
 }
