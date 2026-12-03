@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -80,16 +81,21 @@ class AssetDetailViewModel(
     private val account = repository.observeAccount(accountId)
 
     /** 보고 있는 달에 있는 결제. 9월을 보면 9월에 낸 결제다(늘 다음 결제를 보여주면 지난 달에도 12월 결제가 보인다). */
-    private val billing = combine(account, month) { account, month ->
+    private val cycle = combine(account, month) { account, month ->
         val day = account?.billingDay?.takeIf { account.type.isCredit }
         day?.let { BillingCycle.inMonth(it, account.statementStartDay, month) }
-    }.flatMapLatest { cycle ->
+    }.distinctUntilChanged()
+
+    private val billing = cycle.flatMapLatest { cycle ->
         if (cycle == null) flowOf(null to 0L) else repository.observeBillingAmount(accountId, cycle).map { cycle to it }
     }
 
     val state: StateFlow<AssetDetailUiState> = combine(
         account,
-        month.flatMapLatest { repository.observeAccountEntries(accountId, LedgerPeriod.Month(it)) },
+        // 결제일 있는 신용카드는 그 결제의 이용 기간(11월 5일 ~ 12월 4일) 내역만. 나머지는 달력의 한 달.
+        combine(month, cycle) { month, cycle ->
+            cycle?.let { LedgerPeriod.Range(it.start, it.end) } ?: LedgerPeriod.Month(month)
+        }.distinctUntilChanged().flatMapLatest { repository.observeAccountEntries(accountId, it) },
         month,
         filter,
         billing,

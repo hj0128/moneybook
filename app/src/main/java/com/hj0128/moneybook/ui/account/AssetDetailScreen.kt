@@ -123,7 +123,10 @@ fun AssetDetailScreen(
             if (state.groups.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = if (state.hasAny) "이 달에는 ${state.filter.label} 내역이 없습니다." else "이 달의 내역이 없습니다.",
+                        // 결제일 있는 신용카드는 이용 기간을, 나머지는 한 달을 본다.
+                        text = (if (state.billing != null && state.credit) "이 기간" else "이 달").let { span ->
+                            if (state.hasAny) "${span}에는 ${state.filter.labelFor(state.credit)} 내역이 없습니다." else "${span}의 내역이 없습니다."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -197,7 +200,7 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
             if (linked == null) {
                 // 신용카드 금액은 나갈 돈이라 마이너스로 적는다. 자산 목록의 카드 줄과 같은 숫자·같은 부호다.
                 val amount = when {
-                    account.type.isCredit && billing != null -> -state.billingAmount
+                    account.type.isCredit && billing != null -> state.billingAmount
                     account.type.isCredit -> -outgoing
                     else -> account.balance
                 }
@@ -216,8 +219,9 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
                     )
                 }
             }
-            Spacer(Modifier.height(Spacing.m))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+            // 결제일 있는 신용카드는 결제 예정일 · 금액 · 사용 기간 세 줄만. 아래 목록이 곧 그 금액의 내역이다.
+            if (!(account.type.isCredit && billing != null)) Spacer(Modifier.height(Spacing.m))
+            if (!(account.type.isCredit && billing != null)) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                 if (state.credit) {
                     // 신용카드: 쓴 돈과 갚은 돈. 들어오는 돈이 없어 "들어온 돈"이라 부르지 않는다.
                     Column(modifier = Modifier.weight(1f)) {
