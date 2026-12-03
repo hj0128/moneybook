@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -599,6 +601,8 @@ private fun AccountEditDialog(
     // 매월일 때만 쓴다. 비우거나 범위를 벗어나면 저장을 막는다.
     val startDay = startDayText.toIntOrNull()?.takeIf { it in 1..31 }
     val shownStartDay = startDay ?: 1
+    // 결제일 있는 신용카드에서 실적 기간을 결제 이용 기간과 따로 셀지. 기본은 따른다.
+    var ownStartDay by remember(target) { mutableStateOf(existing?.performanceOwnStart ?: false) }
     var excluded by remember(target) {
         mutableStateOf((target as? AccountEditTarget.Edit)?.excludedCategoryIds.orEmpty())
     }
@@ -802,7 +806,31 @@ private fun AccountEditDialog(
                 if (performancePeriod != null) {
                     Spacer(Modifier.height(Spacing.s))
                     // 카드사마다 실적을 1일부터 세지 않기도 한다("매월 15일 ~ 다음 달 14일"). 매년 실적은 늘 1월 1일부터다.
-                    if (performancePeriod == PeriodUnit.MONTH) {
+                    // 결제일 있는 신용카드는 실적도 결제 이용 기간으로 센다. 다르게 세는 카드만 따로 정한다.
+                    val followsBilling = performancePeriod == PeriodUnit.MONTH && effectiveType.isCredit && billingDay != null
+                    if (followsBilling) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .toggleable(value = ownStartDay, role = Role.Checkbox, onValueChange = { ownStartDay = it }),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = ownStartDay, onCheckedChange = null)
+                            Spacer(Modifier.width(Spacing.s))
+                            Text("실적 기간 따로 정하기", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (!ownStartDay) {
+                            val start = statementStart ?: 1
+                            Text(
+                                text = if (start == 1) "결제 이용 기간과 같이 매월 1일부터 셉니다."
+                                else "결제 이용 기간과 같이 ${start}일부터 다음 달 ${start - 1}일까지 셉니다.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(Spacing.s))
+                        }
+                    }
+                    if (performancePeriod == PeriodUnit.MONTH && (!followsBilling || ownStartDay)) {
                         OutlinedTextField(
                             value = startDayText,
                             onValueChange = { input -> startDayText = input.filter { it.isDigit() }.take(2) },
@@ -897,6 +925,7 @@ private fun AccountEditDialog(
                         performancePeriod?.let {
                             AccountPerformance.of(
                                 performanceAmounts, it, excluded, startDay = shownStartDay, benefits = benefitTexts.toList(),
+                                ownStartDay = ownStartDay,
                             )
                         },
                         billingDay?.takeIf { effectiveType.isCredit }?.let { AccountBilling(it, statementStart ?: 1) },

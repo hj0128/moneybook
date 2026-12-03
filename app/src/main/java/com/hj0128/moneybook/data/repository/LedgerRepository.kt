@@ -665,6 +665,7 @@ class LedgerRepository(
                 performancePeriod = performance?.period,
                 performanceSteps = performance?.stepsText,
                 performanceStartDay = performance?.storedStartDay,
+                performanceOwnStart = performance?.ownStartDay ?: false,
                 performanceBenefits = performance?.benefitsText,
                 // 결제일은 신용카드에만 뜻이 있다. 다른 종류로 만들면 버린다.
                 billingDay = billing?.day?.takeIf { newType.isCredit },
@@ -721,6 +722,7 @@ class LedgerRepository(
                 performancePeriod = performance?.period,
                 performanceSteps = performance?.stepsText,
                 performanceStartDay = performance?.storedStartDay,
+                performanceOwnStart = performance?.ownStartDay ?: false,
                 performanceBenefits = performance?.benefitsText,
                 // 신용카드가 아니게 바꾸면 결제일도 지운다. 남겨 두면 다시 신용카드로 바꿨을 때 예전 날이 살아난다.
                 billingDay = billing?.day?.takeIf { newType.isCredit },
@@ -817,6 +819,8 @@ data class AccountPerformance(
     val steps: List<Long> = emptyList(),
     /** 매월 실적을 세기 시작하는 날(1~31). */
     val startDay: Int = 1,
+    /** 결제일 있는 신용카드에서 실적 기간을 결제 이용 기간과 따로 정했는지. */
+    val ownStartDay: Boolean = false,
     /** 단계마다 받는 혜택. [target], [steps] 순서와 같다. 적지 않은 단계는 빈 문자열이다. */
     val benefits: List<String> = emptyList(),
 ) {
@@ -852,6 +856,7 @@ data class AccountPerformance(
             excludedCategoryIds: Set<Long>,
             startDay: Int = 1,
             benefits: List<String> = emptyList(),
+            ownStartDay: Boolean = false,
         ): AccountPerformance {
             val sorted = amounts.indices.map { amounts[it] to benefits.getOrElse(it) { "" } }.sortedBy { it.first }
             return AccountPerformance(
@@ -861,6 +866,7 @@ data class AccountPerformance(
                 steps = sorted.drop(1).map { it.first },
                 startDay = startDay,
                 benefits = sorted.map { it.second },
+                ownStartDay = ownStartDay,
             )
         }
     }
@@ -883,8 +889,8 @@ internal fun AccountBalance.withPerformance(rows: List<PerformanceDay>, today: L
         // 지난 주기에 산 걸 이번 주기에 취소하면 음수가 될 수 있다. 0 에서 멈춘다.
         rows.filter { LocalDate.ofEpochDay(it.epochDay) in cycle }.sumOf { it.amount }.coerceAtLeast(0L)
     return copy(
-        performanceUsed = sumIn(PerformanceCycle.current(period, performanceStartDay, today)),
-        performancePrev = sumIn(PerformanceCycle.previous(period, performanceStartDay, today)),
+        performanceUsed = sumIn(PerformanceCycle.current(period, performanceCycleStartDay, today)),
+        performancePrev = sumIn(PerformanceCycle.previous(period, performanceCycleStartDay, today)),
     )
 }
 

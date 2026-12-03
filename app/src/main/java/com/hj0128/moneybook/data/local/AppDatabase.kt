@@ -44,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
         const val DB_NAME = "household.db"
 
         /** 백업을 복원할 때 이보다 새 버전에서 만든 파일은 받지 않는다(내려가는 마이그레이션이 없다). */
-        const val VERSION = 19
+        const val VERSION = 20
 
         /** 가계부 파일마다 하나. 한 파일을 두 번 열면 서로 바뀐 것을 모른다. */
         private val instances = mutableMapOf<String, AppDatabase>()
@@ -358,6 +358,13 @@ internal val MIGRATION_18_19 = object : Migration(18, 19) {
     }
 }
 
+/** v20: 실적 기간을 결제 이용 기간과 따로 셀지. 기본은 따른다(0). */
+internal val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `performance_own_start` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 /**
  * 모든 마이그레이션. 앱과 마이그레이션 테스트가 같은 목록을 쓴다.
  * 위의 MIGRATION_* 보다 아래에 두어야 한다. 위에 두면 초기화 순서 때문에 null 이 담긴다.
@@ -365,5 +372,5 @@ internal val MIGRATION_18_19 = object : Migration(18, 19) {
 internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
     MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
-    MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
+    MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
 )

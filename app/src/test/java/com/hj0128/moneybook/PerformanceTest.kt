@@ -156,6 +156,25 @@ class PerformanceTest {
         assertEquals(15, AccountPerformance(target = 1, period = PeriodUnit.MONTH, startDay = 15).storedStartDay)
     }
 
+    // ---- 결제 기간 따르기 ----
+
+    @Test
+    fun `결제일 있는 신용카드는 실적도 결제 이용 기간으로 센다`() {
+        val credit = card(startDay = 15).copy(type = AccountType.CARD, billingDay = 14, statementStartDay = 5)
+
+        assertEquals(5, credit.performanceCycleStartDay)
+        assertEquals("11월 5일 ~ 12월 4일", performanceCycleLabel(credit, short = false, today = LocalDate.of(2026, 12, 3)))
+    }
+
+    @Test
+    fun `실적 기간을 따로 정했거나 결제일이 없으면 실적 시작일 그대로`() {
+        val own = card(startDay = 15).copy(type = AccountType.CARD, billingDay = 14, statementStartDay = 5, performanceOwnStart = true)
+        val noBilling = card(startDay = 15).copy(type = AccountType.CARD)
+
+        assertEquals(15, own.performanceCycleStartDay)
+        assertEquals(15, noBilling.performanceCycleStartDay)
+    }
+
     // ---- 화면 문구 ----
 
     @Test

@@ -113,6 +113,12 @@ data class AccountEntity(
      */
     @ColumnInfo(name = "payment_account_id")
     val paymentAccountId: Long? = null,
+    /**
+     * 결제일 있는 신용카드의 매월 실적을 결제 이용 기간과 따로 셀지. 기본은 꺼짐(이용 기간을 그대로 따른다).
+     * 켰을 때만 [performanceStartDay] 를 쓴다. 대부분 카드는 실적과 결제 기간이 같아 두 번 적게 하지 않는다.
+     */
+    @ColumnInfo(name = "performance_own_start", defaultValue = "0")
+    val performanceOwnStart: Boolean = false,
 ) {
     val isTopLevel: Boolean get() = parentId == null
 }

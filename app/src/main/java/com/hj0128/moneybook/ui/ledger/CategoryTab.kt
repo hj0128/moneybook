@@ -406,7 +406,7 @@ private fun AccountNotes(account: AccountBalance) {
 private fun AccountBalance.performanceEndingSoon(today: LocalDate = LocalDate.now()): Boolean {
     val period = performancePeriod ?: return false
     if (performanceAchieved) return false
-    val end = PerformanceCycle.current(period, performanceStartDay, today).end
+    val end = PerformanceCycle.current(period, performanceCycleStartDay, today).end
     return !end.isAfter(today.plusDays(6))
 }
 

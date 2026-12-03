@@ -260,7 +260,7 @@ fun PerformanceGauge(
         if (showProgress) {
             // 결제 줄의 이용 기간과 같으면 날짜를 되풀이하지 않는다. 다르면 두 숫자가 왜 다른지 보이게 남긴다.
             val cycle = account.performancePeriod?.let {
-                PerformanceCycle.current(it, account.performanceStartDay, LocalDate.now())
+                PerformanceCycle.current(it, account.performanceCycleStartDay, LocalDate.now())
             }
             val billing = billingCycleOf(account)
             val sameAsBilling = cycle != null && billing != null && cycle.start == billing.start && cycle.end == billing.end
@@ -353,7 +353,7 @@ fun PerformanceGauge(
  */
 fun performanceCycleLabel(account: AccountBalance, short: Boolean, today: LocalDate = LocalDate.now()): String {
     val period = account.performancePeriod ?: return ""
-    val cycle = PerformanceCycle.current(period, account.performanceStartDay, today)
+    val cycle = PerformanceCycle.current(period, account.performanceCycleStartDay, today)
     return when {
         period == PeriodUnit.YEAR -> "${cycle.start.year}년"
         cycle.start.dayOfMonth == 1 && cycle.end == cycle.start.withDayOfMonth(cycle.start.lengthOfMonth()) ->

@@ -151,7 +151,21 @@ data class AccountBalance(
     /** 신용카드 결제 계좌. 결제 창에 미리 채운다. */
     @ColumnInfo(name = "payment_account_id")
     val paymentAccountId: Long? = null,
+    /** 실적 기간을 결제 이용 기간과 따로 세는지. */
+    @ColumnInfo(name = "performance_own_start")
+    val performanceOwnStart: Boolean = false,
 ) {
+    /**
+     * 실제로 매월 실적을 세기 시작하는 날. 결제일 있는 신용카드는 따로 정하지 않았으면 결제 이용 기간 시작일을 따른다.
+     * 실적 셈과 화면의 실적 기간은 모두 이 값을 쓴다.
+     */
+    val performanceCycleStartDay: Int?
+        get() = if (type.isCredit && billingDay != null && !performanceOwnStart && performancePeriod == PeriodUnit.MONTH) {
+            statementStartDay ?: 1
+        } else {
+            performanceStartDay
+        }
+
     /** 결제일을 적은 신용카드인지. */
     val hasBilling: Boolean get() = type.isCredit && billingDay != null
 
@@ -160,7 +174,7 @@ data class AccountBalance(
 
     /** 1일이 아닌 날에 시작하는 매월 실적이면 그 날. "15일 기준"처럼 막대 아래에 적는다. */
     val performanceCustomStartDay: Int?
-        get() = performanceStartDay?.takeIf { it != 1 && performancePeriod == PeriodUnit.MONTH }
+        get() = performanceCycleStartDay?.takeIf { it != 1 && performancePeriod == PeriodUnit.MONTH }
 
     val hasLimit: Boolean get() = limitAmount != null && limitPeriod != null
 

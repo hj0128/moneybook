@@ -71,6 +71,7 @@ interface AccountDao {
                a.linked_account_id AS linked_account_id,
                l.name AS linked_account_name,
                a.payment_account_id AS payment_account_id,
+               a.performance_own_start AS performance_own_start,
                -- 이번 달에 이 자산으로 쓴 돈(환불 뺀 값). 결제일을 안 적은 신용카드는 이것을 보여준다.
                IFNULL((
                    SELECT SUM(CASE t.type WHEN 'INCOME' THEN -t.amount ELSE t.amount END)

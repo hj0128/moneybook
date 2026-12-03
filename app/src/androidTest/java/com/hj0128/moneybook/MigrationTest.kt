@@ -197,6 +197,17 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun 예전_카드는_실적을_결제_기간에_맞춘다() {
+        helper.createDatabase(DB, 19).use { db ->
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) VALUES (1, '카드', 'CARD', 0, 0, 0)")
+        }
+
+        helper.runMigrationsAndValidate(DB, 20, true, *ALL_MIGRATIONS).use { db ->
+            assertEquals(0L, db.longOf("SELECT performance_own_start FROM accounts WHERE id = 1"))
+        }
+    }
+
     private fun SupportSQLiteDatabase.longOf(sql: String): Long =
         query(sql).use { it.moveToFirst(); it.getLong(0) }
 
