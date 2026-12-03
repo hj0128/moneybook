@@ -3,7 +3,6 @@ package com.hj0128.moneybook.ui.navigation
 import android.os.Bundle
 import androidx.compose.runtime.Composable
 import com.hj0128.moneybook.ui.designsystem.component.IconBadge
-import com.hj0128.moneybook.ui.designsystem.component.BadgeColors
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
@@ -144,12 +143,11 @@ private enum class TopLevel(
     val route: String,
     val label: String,
     val icon: ImageVector,
-    val color: Color,
 ) {
-    HISTORY(Routes.LEDGER, "내역", Icons.AutoMirrored.TwoTone.ReceiptLong, BadgeColors.blue),
-    STATS(Routes.STATS, "통계", Icons.TwoTone.PieChart, BadgeColors.orange),
-    ACCOUNTS(Routes.ACCOUNT_MANAGER, "자산", Icons.TwoTone.AccountBalanceWallet, BadgeColors.teal),
-    MORE(Routes.MORE, "더보기", Icons.TwoTone.GridView, BadgeColors.purple),
+    HISTORY(Routes.LEDGER, "내역", Icons.AutoMirrored.TwoTone.ReceiptLong),
+    STATS(Routes.STATS, "통계", Icons.TwoTone.PieChart),
+    ACCOUNTS(Routes.ACCOUNT_MANAGER, "자산", Icons.TwoTone.AccountBalanceWallet),
+    MORE(Routes.MORE, "더보기", Icons.TwoTone.GridView),
 }
 
 /**
@@ -179,14 +177,14 @@ fun AppNavHost(
                 NavigationBar {
                     TopLevel.entries.forEach { top ->
                         val selected = top == currentTop
-                        // 더보기 메뉴와 같은 두 톤 그림. 고른 탭은 그 탭 색의 동그라미 안에 두고,
+                        // 더보기 메뉴와 같은 두 톤 그림. 고른 탭은 앱 색(하늘색) 동그라미 안에 두고,
                         // 안 고른 탭은 회색으로 둔다. 기본 알약 표시는 색 동그라미가 대신한다.
                         NavigationBarItem(
                             selected = selected,
                             onClick = { if (!selected) navController.navigateToTop(top.route) },
                             icon = {
                                 if (selected) {
-                                    IconBadge(top.icon, top.color, size = 36.dp)
+                                    IconBadge(top.icon, MaterialTheme.colorScheme.primary, size = 36.dp)
                                 } else {
                                     Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                                         Icon(top.icon, contentDescription = null, modifier = Modifier.size(22.dp))
@@ -196,7 +194,7 @@ fun AppNavHost(
                             label = { Text(top.label) },
                             colors = NavigationBarItemDefaults.colors(
                                 indicatorColor = Color.Transparent,
-                                selectedTextColor = top.color,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
