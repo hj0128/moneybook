@@ -267,8 +267,8 @@ private fun RemainingCard(accounts: List<AccountBalance>) {
 }
 
 /**
- * 결제일이 된 카드값 알림. "생활 카드 12/14 결제 · 남은 764,100원 [결제 완료]".
- * 일부만 갚았으면 남은 금액으로 바뀌고, 다 갚으면 사라진다.
+ * 결제일이 된 카드값 알림. 위에 "생활 카드 12/14 결제", 아래에 낼 금액을 크게, 오른쪽에 [결제 완료].
+ * 일부만 갚았으면 금액이 그만큼 줄고, 다 갚으면 사라진다.
  */
 @Composable
 private fun DuePaymentRow(due: DuePayment, onPay: () -> Unit) {
@@ -291,7 +291,8 @@ private fun DuePaymentRow(due: DuePayment, onPay: () -> Unit) {
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
                 Text(
-                    text = (if (due.paid > 0L) "남은 " else "") + due.remaining.formatWon(),
+                    // 일부만 갚았어도 여기는 앞으로 낼 돈이다. "남은" 같은 말은 붙이지 않는다.
+                    text = due.remaining.formatWon(),
                     style = MaterialTheme.typography.moneyTitle,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
