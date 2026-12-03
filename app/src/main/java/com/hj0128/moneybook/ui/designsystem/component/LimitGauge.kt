@@ -526,30 +526,6 @@ fun limitSummary(account: AccountBalance): String =
 fun performanceSummary(account: AccountBalance): String =
     "${account.performancePeriodLabel} 실적 ${performanceProgressWord(account)}"
 
-/**
- * 신용카드 결제 한 줄. "12월 14일 결제 예정 (11월 15일 ~ 12월 14일) · 764,100원".
- * 어느 기간에 쓴 돈인지 붙여야 실적·잔액과 숫자가 왜 다른지 알 수 있다. 지난 결제는 "예정"을 뺀다.
- */
-@Composable
-fun BillingLine(cycle: BillingCycle, amount: Long, today: LocalDate = LocalDate.now()) {
-    val date = cycle.paymentDate
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.l, vertical = Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "${date.monthValue}월 ${date.dayOfMonth}일 결제" + (if (date.isBefore(today)) "" else " 예정") +
-                " (${cycle.start.monthValue}월 ${cycle.start.dayOfMonth}일 ~ ${cycle.end.monthValue}월 ${cycle.end.dayOfMonth}일)",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(amount.formatWon(), style = MaterialTheme.typography.moneyTitle)
-    }
-}
-
 /** 결제일을 적은 신용카드의 다음 결제 한 번(결제일과 이용 기간). 아니면 null. */
 fun billingCycleOf(account: AccountBalance): BillingCycle? {
     val date = account.billingPaymentDate?.takeIf { account.hasBilling } ?: return null

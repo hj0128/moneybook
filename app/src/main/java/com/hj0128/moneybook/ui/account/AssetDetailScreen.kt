@@ -40,7 +40,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.ui.designsystem.component.BenefitCard
-import com.hj0128.moneybook.ui.designsystem.component.BillingLine
 import com.hj0128.moneybook.ui.designsystem.component.LimitGauge
 import com.hj0128.moneybook.ui.designsystem.component.MbTopAppBar
 import com.hj0128.moneybook.ui.designsystem.component.MoneyText
@@ -54,6 +53,7 @@ import com.hj0128.moneybook.ui.ledger.DayHeader
 import com.hj0128.moneybook.ui.ledger.TransactionDivider
 import com.hj0128.moneybook.ui.ledger.TransactionRow
 import com.hj0128.moneybook.util.formatWon
+import java.time.LocalDate
 
 /**
  * 자산 상세. 맨 위에 지금 잔액, 그 아래 이 달에 들어온 돈 | 나간 돈, 그리고 그 자산의 모든 내역.
@@ -101,7 +101,7 @@ fun AssetDetailScreen(
                 }
             }
             if (account != null) {
-                item(key = "balance") { BalanceCard(account = account, incoming = state.incoming, outgoing = state.outgoing) }
+                item(key = "balance") { BalanceCard(account = account, state = state) }
                 item(key = "extras") { CardExtras(account, state) }
             }
             item(key = "filter") {
@@ -153,8 +153,11 @@ fun AssetDetailScreen(
  * 연결 계좌가 있는 체크카드는 잔액이 없다(그 계좌에서 빠진다). 잔액 자리에 어느 계좌인지 적는다.
  */
 @Composable
-private fun BalanceCard(account: AccountBalance, incoming: Long, outgoing: Long) {
+private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
+    val incoming = state.incoming
+    val outgoing = state.outgoing
     val linked = account.linkedAccountName
+    val billing = state.billing
     val expense = LocalLedgerColors.current.expense
     Card(
         modifier = Modifier
@@ -172,26 +175,43 @@ private fun BalanceCard(account: AccountBalance, incoming: Long, outgoing: Long)
                         .background(Color(account.colorArgb)),
                 )
                 Spacer(Modifier.width(Spacing.s))
-                // 신용카드의 잔액은 쓴 만큼 마이너스로 쌓인 "아직 안 갚은 돈"이다. "잔액 -1,203,400원"보다
-                // "갚을 카드값 1,203,400원"이 바로 읽힌다. 자산 탭 맨 위와 같은 말이다.
+                // 신용카드는 잔액(지금까지 안 갚은 돈 전부) 대신 이 달 결제 금액을 크게 둔다.
+                // 카드에서 궁금한 건 "이번에 얼마 빠져나가나"이고, 잔액은 기간이 없어 무슨 돈인지 읽히지 않는다.
+                val title = when {
+                    linked != null -> "${account.type.label} · ${linked}에서 빠짐"
+                    account.type.isCredit && billing != null -> {
+                        val date = billing.paymentDate
+                        "${date.monthValue}월 ${date.dayOfMonth}일 결제" + if (date.isBefore(LocalDate.now())) "" else " 예정"
+                    }
+                    account.type.isCredit -> "${state.month.monthValue}월 카드 사용"
+                    else -> "${account.type.label} 잔액"
+                }
                 Text(
-                    text = when {
-                        linked != null -> "${account.type.label} · ${linked}에서 빠짐"
-                        account.type.isCredit -> "갚을 카드값"
-                        else -> "${account.type.label} 잔액"
-                    },
+                    text = title,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (linked == null) {
-                val credit = account.type.isCredit
+                val amount = when {
+                    account.type.isCredit && billing != null -> state.billingAmount
+                    account.type.isCredit -> outgoing
+                    else -> account.balance
+                }
                 Text(
-                    text = (if (credit) -account.balance else account.balance).formatWon(),
+                    text = amount.formatWon(),
                     style = MaterialTheme.typography.moneyHero,
-                    color = if (!credit && account.balance < 0) expense else MaterialTheme.colorScheme.onSurface,
+                    color = if (amount < 0) expense else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
+                if (account.type.isCredit && billing != null) {
+                    Text(
+                        text = "${billing.start.monthValue}월 ${billing.start.dayOfMonth}일 ~ " +
+                            "${billing.end.monthValue}월 ${billing.end.dayOfMonth}일 사용분",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.height(Spacing.m))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
@@ -210,14 +230,13 @@ private fun BalanceCard(account: AccountBalance, incoming: Long, outgoing: Long)
 
 /**
  * 카드의 혜택·결제, 한도·실적. 해당하는 것만 나온다. 잔액보다 뒤라 잔액 카드 아래에 둔다.
- * 결제는 보고 있는 달의 결제다. 한도·실적은 "지금" 상태라 이번 달을 볼 때만 보여준다.
+ * 결제는 위 카드에 크게 있다. 한도·실적은 "지금" 상태라 이번 달을 볼 때만 보여준다.
  */
 @Composable
 private fun CardExtras(account: AccountBalance, state: AssetDetailUiState) {
     val current = state.isCurrentMonth
     Column {
         BenefitCard(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s), showProgress = current)
-        state.billing?.let { BillingLine(it, state.billingAmount) }
         if (current && account.hasLimit) LimitGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
         if (current && account.hasPerformance) PerformanceGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
     }
