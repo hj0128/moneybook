@@ -186,10 +186,7 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
                     linked != null -> "${account.type.label} · ${linked}에서 빠짐"
                     account.type.isCredit && billing != null -> {
                         val date = billing.paymentDate
-                        // 어느 기간에 쓴 돈의 결제인지 제목 옆에 붙인다.
-                        "${date.monthValue}월 ${date.dayOfMonth}일 결제" + (if (date.isBefore(LocalDate.now())) "" else " 예정") +
-                            " (${billing.start.monthValue}월 ${billing.start.dayOfMonth}일 ~ " +
-                            "${billing.end.monthValue}월 ${billing.end.dayOfMonth}일)"
+                        "${date.monthValue}월 ${date.dayOfMonth}일 결제" + (if (date.isBefore(LocalDate.now())) "" else " 예정")
                     }
                     account.type.isCredit -> "${state.month.monthValue}월 카드 사용"
                     else -> "${account.type.label} 잔액"
@@ -199,6 +196,15 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // 어느 기간에 쓴 돈의 결제인지 제목 옆에 작게 붙인다. 제목보다 덜 중요한 정보라 한 단계 작게.
+                if (account.type.isCredit && billing != null) {
+                    Text(
+                        text = " (${billing.start.monthValue}월 ${billing.start.dayOfMonth}일 ~ " +
+                            "${billing.end.monthValue}월 ${billing.end.dayOfMonth}일)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (linked == null) {
                 // 신용카드 금액은 나갈 돈이라 마이너스로 적는다. 자산 목록의 카드 줄과 같은 숫자·같은 부호다.
@@ -207,28 +213,33 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
                     account.type.isCredit -> -outgoing
                     else -> account.balance
                 }
-                Text(
-                    text = amount.formatWon(),
-                    style = MaterialTheme.typography.moneyHero,
-                    color = if (amount < 0) expense else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                if (account.type.isCredit && billing != null) {
-                    // 지난 결제에서 덜 낸 돈은 이번 결제에 붙고, 미리 더 낸 돈은 빠진다. 없으면 적지 않는다.
-                    val carried = state.statement?.carried ?: 0L
+                // 지난 결제에서 덜 낸 돈은 이번 결제에 붙고, 미리 더 낸 돈은 빠진다. 금액 옆에 작게, 없으면 적지 않는다.
+                val carried = if (account.type.isCredit && billing != null) state.statement?.carried ?: 0L else 0L
+                Row {
+                    Text(
+                        text = amount.formatWon(),
+                        style = MaterialTheme.typography.moneyHero,
+                        color = if (amount < 0) expense else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline(),
+                    )
                     if (carried != 0L) {
                         Text(
-                            text = if (carried > 0L) "미납금 ${carried.formatWon()} 포함" else "미리 낸 ${(-carried).formatWon()} 뺌",
+                            text = if (carried > 0L) "  미납금 ${carried.formatWon()} 포함" else "  미리 낸 ${(-carried).formatWon()} 뺌",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.alignByBaseline(),
                         )
                     }
+                }
+                if (account.type.isCredit && billing != null) {
                     val statement = state.statement
                     if (statement != null) {
                         Spacer(Modifier.height(Spacing.m))
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("납입금", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("납입 금액", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(statement.paid.formatWon(), style = MaterialTheme.typography.moneyTitle)
                             }
                             Column(modifier = Modifier.weight(1f)) {
