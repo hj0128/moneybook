@@ -217,13 +217,16 @@ fun AccountManagerScreen(
 }
 
 /**
- * 자산 탭 맨 위. 총 자산(현금·계좌·포인트 잔액 합계)을 크게 둔다. 자산 탭에 들어오는 이유가 대개 "지금 얼마 있지"라서다.
- * 카드 빚은 빼지 않는다. 신용카드 잔액은 결제일도 기간도 없는 "안 갚은 돈 전부"라 빼면 무슨 돈인지 읽히지 않는다.
- * 카드값은 카드 줄마다 다음 결제로 적는다.
+ * 자산 탭 맨 위. 순자산 = 현금·계좌·포인트 잔액 - 신용카드에 아직 안 낸 돈 전부.
+ * "카드값까지 다 내면 얼마 남나"에 답한다. 자산 탭에 들어오는 이유가 대개 "지금 얼마 있지"라서 가장 크게 둔다.
+ *
+ * 카드는 다음 결제분이 아니라 안 낸 돈 전부를 뺀다. 다음 결제분만 빼면 결제일 뒤에 쓴 돈이 빠진다.
+ * 신용카드 잔액은 쓴 만큼 마이너스로 쌓이니 모든 잔액을 더하면 곧 순자산이다.
+ * 연결 계좌가 있는 체크카드는 잔액이 0이라 더해도 바뀌지 않는다(그 계좌 잔액에 이미 들어 있다).
  */
 @Composable
 private fun RemainingCard(accounts: List<AccountBalance>) {
-    val owned = accounts.filter { !it.type.isCredit }.sumOf { it.balance }
+    val netWorth = accounts.sumOf { it.balance }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,11 +235,11 @@ private fun RemainingCard(accounts: List<AccountBalance>) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(modifier = Modifier.padding(Spacing.l)) {
-            Text("총 자산", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("순자산", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                text = owned.formatWon(),
+                text = netWorth.formatWon(),
                 style = MaterialTheme.typography.moneyHero,
-                color = if (owned < 0) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurface,
+                color = if (netWorth < 0) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
         }
