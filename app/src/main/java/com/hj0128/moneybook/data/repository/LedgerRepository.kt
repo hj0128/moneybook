@@ -18,6 +18,7 @@ import com.hj0128.moneybook.data.local.entity.TransactionEntity
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.AccountEntry
 import com.hj0128.moneybook.data.model.BillingCycle
+import com.hj0128.moneybook.data.model.DuePeriod
 import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
 import com.hj0128.moneybook.data.model.BudgetRow
@@ -145,14 +146,25 @@ class LedgerRepository(
         )
         // 가장 긴 주기는 매년이라 작년 1월 1일부터면 어떤 자산의 지난 주기든 다 들어온다.
         val days = accountDao.observePerformanceDays(LocalDate.of(today.year - 1, 1, 1).toEpochDay())
-        // 이용 기간은 길어야 결제일 석 달 전부터다.
-        val billing = accountDao.observeBillingDays(today.minusMonths(4).toEpochDay())
-        return combine(balances, days, billing) { accounts, performanceDays, billingDays ->
+        val withPerformance = combine(balances, days) { accounts, performanceDays ->
             val byAccount = performanceDays.groupBy { it.accountId }
-            val billingByAccount = billingDays.groupBy { it.accountId }
-            accounts.map {
-                it.withPerformance(byAccount[it.id].orEmpty(), today)
-                    .withBilling(billingByAccount[it.id].orEmpty(), today)
+            accounts.map { it.withPerformance(byAccount[it.id].orEmpty(), today) }
+        }
+        // 결제일 있는 신용카드는 다음 결제(날짜와 금액)를 채운다. 금액은 지난 미납까지 넣은 결제 금액이다.
+        return withPerformance.flatMapLatest { accounts ->
+            val cards = accounts.filter { it.type.isCredit && it.billingDay != null }
+            if (cards.isEmpty()) return@flatMapLatest flowOf(accounts)
+            combine(
+                cards.map { card ->
+                    observeStatement(card.id, BillingCycle.upcoming(card.billingDay!!, card.statementStartDay, today), today)
+                },
+            ) { statements ->
+                val byId = cards.map { it.id }.zip(statements).toMap()
+                accounts.map { account ->
+                    byId[account.id]?.let {
+                        account.copy(billingPaymentDay = it.cycle.paymentDate.toEpochDay(), billingAmount = it.amount)
+                    } ?: account
+                }
             }
         }
     }
@@ -166,14 +178,29 @@ class LedgerRepository(
     ): Flow<List<CategoryTotal>> =
         transactionDao.observeAccountTotals(type, period.start.toEpochDay(), period.end.toEpochDay())
 
-    /** 카드 결제 한 번에 낼 금액. 0 아래로는 내려가지 않는다(환불이 더 많으면 낼 돈이 없다). */
-    fun observeBillingAmount(accountId: Long, cycle: BillingCycle): Flow<Long> =
-        accountDao.observeCardSpend(accountId, cycle.start.toEpochDay(), cycle.end.toEpochDay())
-            .map { it.coerceAtLeast(0L) }
+    /**
+     * 카드 결제 한 번의 명세. 결제 금액은 이번 이용 기간 사용분에 지난 결제에서 덜 낸 돈을 더하고,
+     * 미리 더 낸 돈은 뺀 값이다. 그래서 "11월에 100만원 중 90만원만 냈다"면 12월 결제에 10만원이 붙는다.
+     *
+     * 셈: (이용 기간 끝날까지 쌓인 빚) - (결제일 전날까지 갚은 돈). 결제마다 따로 적어 두지 않고 쌓인 값으로 센다.
+     * 납입금은 결제일부터 다음 결제일 전날(오늘까지)에 카드로 들어온 이체다.
+     */
+    fun observeStatement(cardId: Long, period: DuePeriod, today: LocalDate = LocalDate.now()): Flow<BillingStatement> {
+        val cycle = period.cycle
+        val paidUntil = minOf(today, period.to)
+        return combine(
+            accountDao.observeCardOwedTo(cardId, cycle.end.toEpochDay()),
+            accountDao.observeTransfersInto(cardId, Long.MIN_VALUE, period.from.minusDays(1).toEpochDay()),
+            accountDao.observeCardSpend(cardId, cycle.start.toEpochDay(), cycle.end.toEpochDay()),
+            accountDao.observeTransfersInto(cardId, period.from.toEpochDay(), paidUntil.toEpochDay()),
+        ) { owed, paidBefore, used, paid ->
+            BillingStatement(period, amount = (owed - paidBefore).coerceAtLeast(0L), used = used, paid = paid)
+        }
+    }
 
     /**
      * 날짜가 됐는데 아직 다 갚지 않은 신용카드 결제들. 자산 탭 맨 위에 알림으로 띄운다.
-     * 갚은 돈은 따로 적어 두지 않고, 그 결제 기간에 카드로 들어온 이체로 센다. 버튼 말고 직접 적은 카드값 이체도 함께 잡힌다.
+     * 갚은 돈은 따로 적어 두지 않고, 결제일부터 카드로 들어온 이체로 센다. 버튼 말고 직접 적은 카드값 이체도 함께 잡힌다.
      */
     fun observeDuePayments(today: LocalDate = LocalDate.now()): Flow<List<DuePayment>> =
         observeAccounts(today).flatMapLatest { accounts ->
@@ -182,10 +209,7 @@ class LedgerRepository(
             combine(
                 cards.map { card ->
                     val due = BillingCycle.due(card.billingDay!!, card.statementStartDay, today)
-                    combine(
-                        observeBillingAmount(card.id, due.cycle),
-                        accountDao.observeTransfersInto(card.id, due.from.toEpochDay(), due.to.toEpochDay()),
-                    ) { amount, paid -> DuePayment(card, due.cycle, amount, paid) }
+                    observeStatement(card.id, due, today).map { DuePayment(card, it) }
                 },
             ) { list -> list.filter { it.remaining > 0L } }
         }
@@ -864,15 +888,6 @@ internal fun AccountBalance.withPerformance(rows: List<PerformanceDay>, today: L
     )
 }
 
-/** 결제일을 적은 신용카드면 다음 결제일과 그때 낼 금액을 채운다. [rows] 는 이 카드의 날짜별 사용액. */
-internal fun AccountBalance.withBilling(rows: List<PerformanceDay>, today: LocalDate): AccountBalance {
-    val day = billingDay
-    if (!type.isCredit || day == null) return this
-    val cycle = BillingCycle.next(day, statementStartDay, today)
-    val amount = rows.filter { LocalDate.ofEpochDay(it.epochDay) in cycle }.sumOf { it.amount }.coerceAtLeast(0L)
-    return copy(billingPaymentDay = cycle.paymentDate.toEpochDay(), billingAmount = amount)
-}
-
 /** 이체는 자산 간 이동이라 수입/지출 어느 쪽에도 더하지 않는다. */
 internal fun List<TransactionDetail>.toSummary(): MonthlySummary {
     var income = 0L
@@ -903,12 +918,28 @@ data class PaymentPart(
 private val TransactionType.affectsPerformance: Boolean
     get() = this != TransactionType.TRANSFER
 
-/** 날짜가 된 카드 결제 하나. [amount] 는 그 결제의 이용 기간 금액, [paid] 는 그 결제로 갚은 이체 합계. */
-data class DuePayment(
-    val card: AccountBalance,
-    val cycle: BillingCycle,
+/**
+ * 카드 결제 한 번의 명세.
+ * [amount] 는 낼 금액(이번 사용분 [used] + 지난 결제에서 덜 낸 돈 - 미리 더 낸 돈), [paid] 는 결제일부터 들어온 납입금.
+ */
+data class BillingStatement(
+    val period: DuePeriod,
     val amount: Long,
+    val used: Long,
     val paid: Long,
 ) {
+    val cycle: BillingCycle get() = period.cycle
+
+    /** 지난 결제에서 넘어온 돈. 덜 냈으면 +, 미리 더 냈으면 -. */
+    val carried: Long get() = amount - used
+
     val remaining: Long get() = (amount - paid).coerceAtLeast(0L)
+}
+
+/** 날짜가 됐는데 아직 다 갚지 않은 카드 결제 하나. */
+data class DuePayment(val card: AccountBalance, val statement: BillingStatement) {
+    val cycle: BillingCycle get() = statement.cycle
+    val amount: Long get() = statement.amount
+    val paid: Long get() = statement.paid
+    val remaining: Long get() = statement.remaining
 }

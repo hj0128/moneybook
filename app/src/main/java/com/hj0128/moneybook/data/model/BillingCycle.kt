@@ -24,19 +24,31 @@ data class BillingCycle(val paymentDate: LocalDate, val start: LocalDate, val en
         }
 
         /**
-         * 이미 날짜가 된 가장 최근 결제. 오늘이 결제일이면 오늘 결제다. 결제 알림이 이것을 띄운다.
-         * [from] ~ [to] 는 이 결제를 갚은 이체로 셀 날짜: 지난 결제일 다음 날부터 다음 결제일 전날까지.
+         * [month] 에 있는 결제와, 그 결제의 납입으로 셀 날짜([DuePeriod.from] ~ [DuePeriod.to]):
+         * 결제일부터 다음 결제일 전날까지. 결제일에 내거나 늦게 내도 그 결제의 납입이다.
+         * 결제일 전에 미리 낸 돈은 결제 금액에서 먼저 빠진다([BillingStatement] 참고).
          */
-        fun due(billingDay: Int, statementStartDay: Int?, today: LocalDate): DuePeriod {
-            val thisMonth = YearMonth.from(today)
-            val thisPayment = dayIn(thisMonth, billingDay)
-            val month = if (today.isBefore(thisPayment)) thisMonth.minusMonths(1) else thisMonth
-            val cycle = forPayment(dayIn(month, billingDay), statementStartDay ?: 1)
+        fun dueIn(billingDay: Int, statementStartDay: Int?, month: YearMonth): DuePeriod {
+            val payment = dayIn(month, billingDay)
             return DuePeriod(
-                cycle = cycle,
-                from = dayIn(month.minusMonths(1), billingDay).plusDays(1),
+                cycle = forPayment(payment, statementStartDay ?: 1),
+                from = payment,
                 to = dayIn(month.plusMonths(1), billingDay).minusDays(1),
             )
+        }
+
+        /** 이미 날짜가 된 가장 최근 결제. 오늘이 결제일이면 오늘 결제다. 결제 알림이 이것을 띄운다. */
+        fun due(billingDay: Int, statementStartDay: Int?, today: LocalDate): DuePeriod {
+            val thisMonth = YearMonth.from(today)
+            val month = if (today.isBefore(dayIn(thisMonth, billingDay))) thisMonth.minusMonths(1) else thisMonth
+            return dueIn(billingDay, statementStartDay, month)
+        }
+
+        /** 오늘이나 그 뒤로 가장 가까운 결제. 자산 목록의 "12/14 결제"가 이것이다. */
+        fun upcoming(billingDay: Int, statementStartDay: Int?, today: LocalDate): DuePeriod {
+            val thisMonth = YearMonth.from(today)
+            val month = if (today.isAfter(dayIn(thisMonth, billingDay))) thisMonth.plusMonths(1) else thisMonth
+            return dueIn(billingDay, statementStartDay, month)
         }
 
         /** [month] 에 있는 결제. 자산 상세에서 지난 달을 볼 때 그 달에 낸 결제를 보여준다. */
@@ -61,5 +73,5 @@ data class BillingCycle(val paymentDate: LocalDate, val start: LocalDate, val en
     }
 }
 
-/** 날짜가 된 결제 하나와, 그 결제를 갚은 이체로 셀 날짜([from] ~ [to]). */
+/** 결제 하나와, 그 결제의 납입으로 셀 날짜([from] = 결제일 ~ [to] = 다음 결제일 전날). */
 data class DuePeriod(val cycle: BillingCycle, val from: LocalDate, val to: LocalDate)

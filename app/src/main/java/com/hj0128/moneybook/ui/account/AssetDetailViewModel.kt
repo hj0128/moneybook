@@ -12,6 +12,7 @@ import com.hj0128.moneybook.data.model.BillingCycle
 import com.hj0128.moneybook.data.model.LedgerPeriod
 import com.hj0128.moneybook.data.model.TransactionDetail
 import com.hj0128.moneybook.data.model.TransactionType
+import com.hj0128.moneybook.data.repository.BillingStatement
 import com.hj0128.moneybook.data.repository.LedgerRepository
 import com.hj0128.moneybook.ui.ledger.DayGroup
 import com.hj0128.moneybook.ui.ledger.collapseSplits
@@ -52,10 +53,12 @@ data class AssetDetailUiState(
     val splitParts: Map<Long, List<TransactionDetail>> = emptyMap(),
     /** 필터 전에 이 달 내역이 하나라도 있는지. "없음"과 "걸러져서 없음"을 구분한다. */
     val hasAny: Boolean = false,
-    /** 결제일을 적은 신용카드면 이 달에 있는 결제와 그 금액. */
-    val billing: BillingCycle? = null,
-    val billingAmount: Long = 0L,
+    /** 결제일을 적은 신용카드면 이 달에 있는 결제의 명세(결제 금액·사용분·납입금). */
+    val statement: BillingStatement? = null,
 ) {
+    val billing: BillingCycle? get() = statement?.cycle
+    val billingAmount: Long get() = statement?.amount ?: 0L
+
     /** 이번 달을 보는지. 한도·실적처럼 "지금" 상태는 이번 달을 볼 때만 보여준다. */
     val isCurrentMonth: Boolean get() = month == YearMonth.now()
 
@@ -81,13 +84,15 @@ class AssetDetailViewModel(
     private val account = repository.observeAccount(accountId)
 
     /** 보고 있는 달에 있는 결제. 9월을 보면 9월에 낸 결제다(늘 다음 결제를 보여주면 지난 달에도 12월 결제가 보인다). */
-    private val cycle = combine(account, month) { account, month ->
+    private val period = combine(account, month) { account, month ->
         val day = account?.billingDay?.takeIf { account.type.isCredit }
-        day?.let { BillingCycle.inMonth(it, account.statementStartDay, month) }
+        day?.let { BillingCycle.dueIn(it, account.statementStartDay, month) }
     }.distinctUntilChanged()
 
-    private val billing = cycle.flatMapLatest { cycle ->
-        if (cycle == null) flowOf(null to 0L) else repository.observeBillingAmount(accountId, cycle).map { cycle to it }
+    private val cycle = period.map { it?.cycle }.distinctUntilChanged()
+
+    private val billing = period.flatMapLatest { period ->
+        if (period == null) flowOf(null) else repository.observeStatement(accountId, period)
     }
 
     val state: StateFlow<AssetDetailUiState> = combine(
@@ -121,8 +126,7 @@ class AssetDetailViewModel(
             groups = shown.collapseSplits().toDayGroups(),
             splitParts = shown.splitPartsByGroup(),
             hasAny = entries.isNotEmpty(),
-            billing = billing.first,
-            billingAmount = billing.second,
+            statement = billing,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssetDetailUiState())
 

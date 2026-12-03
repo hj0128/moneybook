@@ -150,24 +150,20 @@ interface AccountDao {
     fun observePerformanceDays(from: Long): Flow<List<PerformanceDay>>
 
     /**
-     * 결제일을 적은 신용카드의 날짜별 사용액. 지출은 더하고 환불(수입)은 뺀다.
-     * 카드값을 갚는 이체는 쓴 돈이 아니라 넣지 않는다. 이용 기간으로 묶는 건 저장소가 맡는다.
+     * 한 카드에 [end] 까지 쌓인 빚(갚기 전). 시작 잔액이 마이너스면 그만큼 처음부터 빚이다.
+     * 지출과 카드에서 나간 이체는 더하고 환불(수입)은 뺀다. 카드로 들어온 이체(갚은 돈)는 여기 넣지 않는다.
      */
     @Query(
         """
-        SELECT t.account_id AS account_id,
-               t.date_epoch_day AS date_epoch_day,
-               SUM(CASE t.type WHEN 'INCOME' THEN -t.amount ELSE t.amount END) AS amount
-        FROM transactions AS t
-        JOIN accounts AS a ON a.id = t.account_id
-        WHERE a.billing_day IS NOT NULL
-          AND a.type = 'CARD'
-          AND t.type IN ('EXPENSE', 'INCOME')
-          AND t.date_epoch_day >= :from
-        GROUP BY t.account_id, t.date_epoch_day
+        SELECT -IFNULL((SELECT initial_balance FROM accounts WHERE id = :accountId), 0)
+             + IFNULL((
+                 SELECT SUM(CASE type WHEN 'INCOME' THEN -amount ELSE amount END)
+                 FROM transactions
+                 WHERE account_id = :accountId AND date_epoch_day <= :end
+               ), 0)
         """
     )
-    fun observeBillingDays(from: Long): Flow<List<PerformanceDay>>
+    fun observeCardOwedTo(accountId: Long, end: Long): Flow<Long>
 
     /** 한 카드로 [start] ~ [end] 에 쓴 돈(환불 뺀 값). 자산 상세에서 그 달 결제 금액을 셀 때. */
     @Query(

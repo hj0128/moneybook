@@ -211,12 +211,38 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
                     maxLines = 1,
                 )
                 if (account.type.isCredit && billing != null) {
+                    val carried = state.statement?.carried ?: 0L
                     Text(
                         text = "${billing.start.monthValue}월 ${billing.start.dayOfMonth}일 ~ " +
-                            "${billing.end.monthValue}월 ${billing.end.dayOfMonth}일 사용분",
+                            "${billing.end.monthValue}월 ${billing.end.dayOfMonth}일 사용분" +
+                            when {
+                                // 지난 결제에서 덜 낸 돈은 이번 결제에 붙는다. 미리 더 낸 돈은 빠진다.
+                                carried > 0L -> " · 지난 미납 ${carried.formatWon()} 포함"
+                                carried < 0L -> " · 미리 낸 ${(-carried).formatWon()} 뺌"
+                                else -> ""
+                            },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val statement = state.statement
+                    if (statement != null) {
+                        Spacer(Modifier.height(Spacing.m))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("납입금", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(statement.paid.formatWon(), style = MaterialTheme.typography.moneyTitle)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("남은 금액", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = statement.remaining.formatWon(),
+                                    style = MaterialTheme.typography.moneyTitle,
+                                    color = if (statement.remaining > 0L && !billing.paymentDate.isAfter(LocalDate.now())) expense
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             // 결제일 있는 신용카드는 결제 예정일 · 금액 · 사용 기간 세 줄만. 아래 목록이 곧 그 금액의 내역이다.

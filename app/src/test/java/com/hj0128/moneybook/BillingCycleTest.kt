@@ -85,7 +85,8 @@ class BillingCycleTest {
         val due = BillingCycle.due(billingDay = 14, statementStartDay = 15, today = d("2026-12-03"))
 
         assertEquals(d("2026-11-14"), due.cycle.paymentDate)
-        assertEquals(d("2026-10-15"), due.from)
+        // 납입은 결제일부터 다음 결제일 전날까지 센다.
+        assertEquals(d("2026-11-14"), due.from)
         assertEquals(d("2026-12-13"), due.to)
     }
 
@@ -95,8 +96,24 @@ class BillingCycleTest {
 
         assertEquals(d("2026-12-14"), due.cycle.paymentDate)
         assertEquals(d("2026-11-15"), due.cycle.start)
-        // 결제일 전에 미리 갚은 이체도 이 결제로 센다. 지난 결제일 다음 날부터.
-        assertEquals(d("2026-11-15"), due.from)
+        assertEquals(d("2026-12-14"), due.from)
         assertEquals(d("2027-01-13"), due.to)
+    }
+
+    @Test
+    fun `다가오는 결제는 오늘이나 그 뒤의 결제일`() {
+        assertEquals(d("2026-12-14"), BillingCycle.upcoming(14, 1, d("2026-12-03")).cycle.paymentDate)
+        assertEquals(d("2026-12-14"), BillingCycle.upcoming(14, 1, d("2026-12-14")).cycle.paymentDate)
+        assertEquals(d("2027-01-14"), BillingCycle.upcoming(14, 1, d("2026-12-15")).cycle.paymentDate)
+    }
+
+    @Test
+    fun `덜 낸 돈은 다음 결제에 붙는다`() {
+        val period = BillingCycle.dueIn(14, 1, java.time.YearMonth.of(2026, 12))
+        // 11월 사용 50만원, 지난 결제 100만원 중 90만원만 냄 → 12월 결제 60만원
+        val statement = com.hj0128.moneybook.data.repository.BillingStatement(period, amount = 600_000, used = 500_000, paid = 0)
+
+        assertEquals(100_000L, statement.carried)
+        assertEquals(600_000L, statement.remaining)
     }
 }
