@@ -145,6 +145,9 @@ data class AccountBalance(
     val linkedAccountId: Long? = null,
     @ColumnInfo(name = "linked_account_name")
     val linkedAccountName: String? = null,
+    /** 이번 달에 이 자산으로 쓴 돈(환불 뺀 값). */
+    @ColumnInfo(name = "month_spend")
+    val monthSpend: Long = 0L,
 ) {
     /** 결제일을 적은 신용카드인지. */
     val hasBilling: Boolean get() = type.isCredit && billingDay != null

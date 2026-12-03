@@ -70,6 +70,14 @@ interface AccountDao {
                0 AS billing_amount,
                a.linked_account_id AS linked_account_id,
                l.name AS linked_account_name,
+               -- 이번 달에 이 자산으로 쓴 돈(환불 뺀 값). 결제일을 안 적은 신용카드는 이것을 보여준다.
+               IFNULL((
+                   SELECT SUM(CASE t.type WHEN 'INCOME' THEN -t.amount ELSE t.amount END)
+                   FROM transactions AS t
+                   WHERE t.account_id = a.id
+                     AND t.type IN ('EXPENSE', 'INCOME')
+                     AND t.date_epoch_day BETWEEN :monthStart AND :monthEnd
+               ), 0) AS month_spend,
                -- 연결 계좌가 있는 체크카드는 자기 잔액이 없다. 쓴 돈은 아래에서 그 계좌 쪽에 더한다.
                CASE WHEN a.linked_account_id IS NOT NULL THEN 0 ELSE
                a.initial_balance
