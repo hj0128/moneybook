@@ -681,17 +681,6 @@ private fun AccountEditDialog(
                     }
                 }
 
-                if (effectiveType.isCredit) {
-                    Spacer(Modifier.height(Spacing.s))
-                    DialogLabel("결제 계좌")
-                    LinkedAccountPicker(
-                        accounts = bankAccounts,
-                        selectedId = paymentAccountId,
-                        onSelect = { paymentAccountId = it },
-                        noneLabel = "정하지 않음",
-                    )
-                }
-
                 if (effectiveType == AccountType.CHECK_CARD) {
                     Spacer(Modifier.height(Spacing.l))
                     DialogLabel("연결 계좌")
@@ -739,6 +728,20 @@ private fun AccountEditDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    // 결제일·이용 기간과 한 묶음. 결제 창에 미리 채울 뿐, 결제할 때 바꾸거나 나눌 수 있다.
+                    Spacer(Modifier.height(Spacing.s))
+                    Text(
+                        text = "결제 계좌",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(Spacing.xs))
+                    LinkedAccountPicker(
+                        accounts = bankAccounts,
+                        selectedId = paymentAccountId,
+                        onSelect = { paymentAccountId = it },
+                        noneLabel = "정하지 않음",
+                    )
                 }
 
                 Spacer(Modifier.height(Spacing.l))
