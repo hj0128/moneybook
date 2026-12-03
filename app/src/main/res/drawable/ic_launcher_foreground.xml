@@ -23,13 +23,13 @@
     <!-- ₩ -->
     <path
         android:pathData="M48,45L52.5,69L59.5,52L66.5,69L71,45"
-        android:strokeColor="#4A7FA7"
+        android:strokeColor="#5B9BD5"
         android:strokeWidth="3.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M46,54.5H73M46,60.5H73"
-        android:strokeColor="#4A7FA7"
+        android:strokeColor="#5B9BD5"
         android:strokeWidth="2.6"
         android:strokeLineCap="round" />
 </vector>

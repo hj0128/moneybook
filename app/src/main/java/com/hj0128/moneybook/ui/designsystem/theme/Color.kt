@@ -5,9 +5,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 /*
- * 앱 색상표. 파스텔 하늘색(#4A7FA7)을 원색으로, 그 톤 단계(10·30·40·80·90 …)를 따라 M3 의 모든 색 역할을 채운다.
+ * 앱 색상표. 밝은 파스텔 하늘색(#5B9BD5)을 원색으로, 그 톤 단계(10·30·40·80·90 …)를 따라 M3 의 모든 색 역할을 채운다.
  *
- * 쨍한 하늘색이 아니라 회색을 조금 섞은 하늘색이다. 수입 색(진한 파랑, LedgerColors)과 나란히 있어도
+ * 쨍하지 않은 밝은 하늘색이다. 흰 바탕 위 하늘색 글씨가 흐려지지 않는 선까지만 밝혔다. 수입 색(진한 파랑, LedgerColors)과 나란히 있어도
  * 버튼·탭 색과 수입 금액이 헷갈리지 않게, 원색은 채도를 낮추고 수입은 진하게 둔다.
  * 표면은 아주 옅은 하늘빛 흰색이라 화면 전체가 같은 결로 보인다.
  *
@@ -15,11 +15,11 @@ import androidx.compose.ui.graphics.Color
  */
 
 internal val LightColors = lightColorScheme(
-    primary = Color(0xFF4A7FA7),
+    primary = Color(0xFF5B9BD5),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCFE5F7),
-    onPrimaryContainer = Color(0xFF1F4A6B),
-    inversePrimary = Color(0xFF9CCBEF),
+    primaryContainer = Color(0xFFD6EBFA),
+    onPrimaryContainer = Color(0xFF1F4E73),
+    inversePrimary = Color(0xFFA8D3F5),
     secondary = Color(0xFF5A6E7E),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFDCE8F2),
@@ -38,7 +38,7 @@ internal val LightColors = lightColorScheme(
     onSurface = Color(0xFF181C20),
     surfaceVariant = Color(0xFFDEE3EA),
     onSurfaceVariant = Color(0xFF42474E),
-    surfaceTint = Color(0xFF4A7FA7),
+    surfaceTint = Color(0xFF5B9BD5),
     inverseSurface = Color(0xFF2D3135),
     inverseOnSurface = Color(0xFFEEF1F6),
     outline = Color(0xFF72777F),
@@ -54,11 +54,11 @@ internal val LightColors = lightColorScheme(
 )
 
 internal val DarkColors = darkColorScheme(
-    primary = Color(0xFF9CCBEF),
+    primary = Color(0xFFA8D3F5),
     onPrimary = Color(0xFF003350),
     primaryContainer = Color(0xFF2F5F84),
     onPrimaryContainer = Color(0xFFCFE5F7),
-    inversePrimary = Color(0xFF4A7FA7),
+    inversePrimary = Color(0xFF5B9BD5),
     secondary = Color(0xFFBCC8D4),
     onSecondary = Color(0xFF26323D),
     secondaryContainer = Color(0xFF3F5262),
@@ -77,7 +77,7 @@ internal val DarkColors = darkColorScheme(
     onSurface = Color(0xFFDFE3E8),
     surfaceVariant = Color(0xFF42474E),
     onSurfaceVariant = Color(0xFFC2C7CE),
-    surfaceTint = Color(0xFF9CCBEF),
+    surfaceTint = Color(0xFFA8D3F5),
     inverseSurface = Color(0xFFDFE3E8),
     inverseOnSurface = Color(0xFF2D3135),
     outline = Color(0xFF8C9199),
