@@ -11,6 +11,7 @@ import com.hj0128.moneybook.data.model.AccountEntry
 import com.hj0128.moneybook.data.model.BillingCycle
 import com.hj0128.moneybook.data.model.LedgerPeriod
 import com.hj0128.moneybook.data.model.TransactionDetail
+import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.data.repository.LedgerRepository
 import com.hj0128.moneybook.ui.ledger.DayGroup
 import com.hj0128.moneybook.ui.ledger.collapseSplits
@@ -39,9 +40,13 @@ data class AssetDetailUiState(
     val account: AccountBalance? = null,
     val month: YearMonth = YearMonth.now(),
     val filter: EntryFilter = EntryFilter.ALL,
-    /** 이 달에 이 자산으로 들어온 돈과 나간 돈. 이체도 방향대로 넣는다. 필터와 상관없이 늘 둘 다다. */
+    /**
+     * 이 달에 이 자산으로 들어온 돈과 나간 돈. 이체도 방향대로 넣는다. 필터와 상관없이 늘 둘 다다.
+     * 신용카드는 들어오는 돈이 없다. [incoming] 은 갚은 돈(카드값 이체), [outgoing] 은 사용(쓴 돈 - 환불)이다.
+     */
     val incoming: Long = 0L,
     val outgoing: Long = 0L,
+    val credit: Boolean = false,
     val groups: List<DayGroup> = emptyList(),
     val splitParts: Map<Long, List<TransactionDetail>> = emptyMap(),
     /** 필터 전에 이 달 내역이 하나라도 있는지. "없음"과 "걸러져서 없음"을 구분한다. */
@@ -89,19 +94,24 @@ class AssetDetailViewModel(
         filter,
         billing,
     ) { account, entries, month, filter, billing ->
+        val credit = account?.type?.isCredit == true
+        // 신용카드에서 "들어온" 것은 카드값을 갚은 이체뿐이다. 환불은 쓴 돈을 줄이는 쪽(사용)에 넣는다.
+        fun AccountEntry.isIn(): Boolean =
+            if (credit) incoming && detail.type == TransactionType.TRANSFER else incoming
         val shown = entries.filter { entry ->
             when (filter) {
                 EntryFilter.ALL -> true
-                EntryFilter.IN -> entry.incoming
-                EntryFilter.OUT -> !entry.incoming
+                EntryFilter.IN -> entry.isIn()
+                EntryFilter.OUT -> !entry.isIn()
             }
         }.map(AccountEntry::detail)
         AssetDetailUiState(
             account = account,
             month = month,
             filter = filter,
-            incoming = entries.filter { it.incoming }.sumOf { it.detail.amount },
-            outgoing = entries.filter { !it.incoming }.sumOf { it.detail.amount },
+            incoming = entries.filter { it.isIn() }.sumOf { it.detail.amount },
+            outgoing = entries.filter { !it.isIn() }.sumOf { if (it.incoming) -it.detail.amount else it.detail.amount },
+            credit = credit,
             groups = shown.collapseSplits().toDayGroups(),
             splitParts = shown.splitPartsByGroup(),
             hasAny = entries.isNotEmpty(),

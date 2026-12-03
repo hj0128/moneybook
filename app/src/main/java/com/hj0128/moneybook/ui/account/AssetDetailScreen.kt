@@ -109,11 +109,13 @@ fun AssetDetailScreen(
                     modifier = Modifier.padding(horizontal = Spacing.l),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 ) {
-                    EntryFilter.entries.forEach { filter ->
+                    // 신용카드는 들어오는 돈이 없어 [전체][사용][갚음]이다.
+                    val filters = if (state.credit) listOf(EntryFilter.ALL, EntryFilter.OUT, EntryFilter.IN) else EntryFilter.entries
+                    filters.forEach { filter ->
                         FilterChip(
                             selected = filter == state.filter,
                             onClick = { viewModel.selectFilter(filter) },
-                            label = { Text(filter.label) },
+                            label = { Text(filter.labelFor(state.credit)) },
                         )
                     }
                 }
@@ -216,13 +218,25 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
             }
             Spacer(Modifier.height(Spacing.m))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("들어온 돈", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    MoneyText(incoming, MoneyTone.INCOME, signed = false, style = MaterialTheme.typography.moneyTitle)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("나간 돈", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    MoneyText(outgoing, MoneyTone.EXPENSE, signed = false, style = MaterialTheme.typography.moneyTitle)
+                if (state.credit) {
+                    // 신용카드: 쓴 돈과 갚은 돈. 들어오는 돈이 없어 "들어온 돈"이라 부르지 않는다.
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("사용", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MoneyText(outgoing, MoneyTone.EXPENSE, signed = false, style = MaterialTheme.typography.moneyTitle)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("갚은 돈", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MoneyText(incoming, MoneyTone.NEUTRAL, signed = false, style = MaterialTheme.typography.moneyTitle)
+                    }
+                } else {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("들어온 돈", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MoneyText(incoming, MoneyTone.INCOME, signed = false, style = MaterialTheme.typography.moneyTitle)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("나간 돈", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MoneyText(outgoing, MoneyTone.EXPENSE, signed = false, style = MaterialTheme.typography.moneyTitle)
+                    }
                 }
             }
         }
@@ -241,4 +255,12 @@ private fun CardExtras(account: AccountBalance, state: AssetDetailUiState) {
         if (current && account.hasLimit) LimitGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
         if (current && account.hasPerformance) PerformanceGauge(account, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
     }
+}
+
+/** 칩 이름. 신용카드는 들어오는 돈이 없어 "사용"(쓴 돈·환불)과 "갚음"(카드값 이체)으로 부른다. */
+private fun EntryFilter.labelFor(credit: Boolean): String = when {
+    !credit -> label
+    this == EntryFilter.IN -> "갚음"
+    this == EntryFilter.OUT -> "사용"
+    else -> label
 }
