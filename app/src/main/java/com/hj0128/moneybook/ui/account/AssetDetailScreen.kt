@@ -193,9 +193,10 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
                 )
             }
             if (linked == null) {
+                // 신용카드 금액은 나갈 돈이라 마이너스로 적는다. 자산 목록의 카드 줄과 같은 숫자·같은 부호다.
                 val amount = when {
-                    account.type.isCredit && billing != null -> state.billingAmount
-                    account.type.isCredit -> outgoing
+                    account.type.isCredit && billing != null -> -state.billingAmount
+                    account.type.isCredit -> -outgoing
                     else -> account.balance
                 }
                 Text(

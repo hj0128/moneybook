@@ -217,19 +217,13 @@ fun AccountManagerScreen(
 }
 
 /**
- * 자산 탭 맨 위. 지금 가진 돈(현금·계좌·포인트 잔액 합계)을 가장 크게 둔다.
- * 자산 탭에 들어오는 이유가 대개 "지금 얼마 있지"라서다.
- *
- * 카드 빚을 빼서 "남은 돈"으로 적지 않는다. 신용카드 잔액은 결제일도 기간도 없는 "안 갚은 돈 전부"라
- * 빼고 나면 무슨 돈인지 읽히지 않는다. 대신 가장 가까운 카드 결제 하나를 아래에 적는다.
- * 같은 날 결제하는 카드가 여럿이면 그날 낼 돈을 더한다.
+ * 자산 탭 맨 위. 총 자산(현금·계좌·포인트 잔액 합계)을 크게 둔다. 자산 탭에 들어오는 이유가 대개 "지금 얼마 있지"라서다.
+ * 카드 빚은 빼지 않는다. 신용카드 잔액은 결제일도 기간도 없는 "안 갚은 돈 전부"라 빼면 무슨 돈인지 읽히지 않는다.
+ * 카드값은 카드 줄마다 다음 결제로 적는다.
  */
 @Composable
 private fun RemainingCard(accounts: List<AccountBalance>) {
     val owned = accounts.filter { !it.type.isCredit }.sumOf { it.balance }
-    val billed = accounts.filter { it.hasBilling && it.billingPaymentDay != null }
-    val nextDay = billed.minOfOrNull { it.billingPaymentDay!! }
-    val nextAmount = billed.filter { it.billingPaymentDay == nextDay }.sumOf { it.billingAmount }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -238,23 +232,13 @@ private fun RemainingCard(accounts: List<AccountBalance>) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(modifier = Modifier.padding(Spacing.l)) {
-            Text("가진 돈", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("총 자산", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 text = owned.formatWon(),
                 style = MaterialTheme.typography.moneyHero,
                 color = if (owned < 0) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
-            if (nextDay != null) {
-                val date = LocalDate.ofEpochDay(nextDay)
-                Spacer(Modifier.height(Spacing.m))
-                Text("다음 카드 결제", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    text = "${date.monthValue}/${date.dayOfMonth} · ${nextAmount.formatWon()}",
-                    style = MaterialTheme.typography.moneyTitle,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }
@@ -310,7 +294,8 @@ private fun AccountRow(
         }
         if (account.linkedAccountName == null) {
             // 결제일 있는 신용카드는 잔액(안 갚은 돈 전부) 대신 다음 결제 금액. 카드 상세 맨 위와 같은 숫자다.
-            val amount = if (payDate != null) account.billingAmount else account.balance
+            // 나갈 돈이라 마이너스로 적는다(신용카드는 늘 빼는 쪽이다).
+            val amount = if (payDate != null) -account.billingAmount else account.balance
             Spacer(Modifier.width(Spacing.m))
             Text(
                 text = amount.formatWon(),
