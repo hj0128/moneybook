@@ -183,6 +183,20 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun 예전_카드는_결제_계좌_없이_남는다() {
+        helper.createDatabase(DB, 18).use { db ->
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) VALUES (1, '카드', 'CARD', 0, 0, 0)")
+        }
+
+        helper.runMigrationsAndValidate(DB, 19, true, *ALL_MIGRATIONS).use { db ->
+            db.query("SELECT payment_account_id FROM accounts WHERE id = 1").use {
+                assertTrue(it.moveToFirst())
+                assertTrue(it.isNull(0))
+            }
+        }
+    }
+
     private fun SupportSQLiteDatabase.longOf(sql: String): Long =
         query(sql).use { it.moveToFirst(); it.getLong(0) }
 

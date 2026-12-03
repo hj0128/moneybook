@@ -70,6 +70,7 @@ interface AccountDao {
                0 AS billing_amount,
                a.linked_account_id AS linked_account_id,
                l.name AS linked_account_name,
+               a.payment_account_id AS payment_account_id,
                -- 이번 달에 이 자산으로 쓴 돈(환불 뺀 값). 결제일을 안 적은 신용카드는 이것을 보여준다.
                IFNULL((
                    SELECT SUM(CASE t.type WHEN 'INCOME' THEN -t.amount ELSE t.amount END)
@@ -275,7 +276,27 @@ interface AccountDao {
 
     /** [accountId] 를 연결 계좌로 쓰던 체크카드의 연결을 끊는다. 계좌를 지우거나 계좌가 아니게 바꿀 때. */
     @Query("UPDATE accounts SET linked_account_id = NULL WHERE linked_account_id = :accountId")
-    suspend fun clearLinks(accountId: Long)
+    suspend fun clearLinkedAccount(accountId: Long)
+
+    @Query("UPDATE accounts SET payment_account_id = NULL WHERE payment_account_id = :accountId")
+    suspend fun clearPaymentAccount(accountId: Long)
+
+    /** [accountId] 를 체크카드 연결 계좌나 신용카드 결제 계좌로 쓰던 곳을 비운다. 계좌를 지우거나 계좌가 아니게 바꿀 때. */
+    @Transaction
+    suspend fun clearLinks(accountId: Long) {
+        clearLinkedAccount(accountId)
+        clearPaymentAccount(accountId)
+    }
+
+    /** 한 카드로 [start] ~ [end] 에 들어온 이체(카드값을 갚은 돈). 결제를 얼마나 했는지 셀 때. */
+    @Query(
+        """
+        SELECT IFNULL(SUM(amount), 0) FROM transactions
+        WHERE type = 'TRANSFER' AND to_account_id = :accountId
+          AND date_epoch_day BETWEEN :start AND :end
+        """
+    )
+    fun observeTransfersInto(accountId: Long, start: Long, end: Long): Flow<Long>
 
     /** 같은 부모 밑에서 맨 뒤에 붙일 정렬값. */
     @Query(

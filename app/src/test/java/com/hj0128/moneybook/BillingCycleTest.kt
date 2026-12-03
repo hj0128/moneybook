@@ -79,4 +79,24 @@ class BillingCycleTest {
         assertEquals(d("2026-08-15"), cycle.start)
         assertEquals(d("2026-09-14"), cycle.end)
     }
+
+    @Test
+    fun `결제일 전이면 알림은 지난 달 결제다`() {
+        val due = BillingCycle.due(billingDay = 14, statementStartDay = 15, today = d("2026-12-03"))
+
+        assertEquals(d("2026-11-14"), due.cycle.paymentDate)
+        assertEquals(d("2026-10-15"), due.from)
+        assertEquals(d("2026-12-13"), due.to)
+    }
+
+    @Test
+    fun `결제일이 되면 알림은 이번 달 결제다`() {
+        val due = BillingCycle.due(billingDay = 14, statementStartDay = 15, today = d("2026-12-14"))
+
+        assertEquals(d("2026-12-14"), due.cycle.paymentDate)
+        assertEquals(d("2026-11-15"), due.cycle.start)
+        // 결제일 전에 미리 갚은 이체도 이 결제로 센다. 지난 결제일 다음 날부터.
+        assertEquals(d("2026-11-15"), due.from)
+        assertEquals(d("2027-01-13"), due.to)
+    }
 }

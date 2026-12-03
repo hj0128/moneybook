@@ -107,6 +107,12 @@ data class AccountEntity(
      */
     @ColumnInfo(name = "linked_account_id")
     val linkedAccountId: Long? = null,
+    /**
+     * 신용카드 결제 계좌. 결제일에 "결제 완료"를 누르면 이 계좌가 미리 채워진다(바꾸거나 나눌 수 있다).
+     * 연결 계좌처럼 외래키는 두지 않고, 계좌를 지우면 저장소가 비운다.
+     */
+    @ColumnInfo(name = "payment_account_id")
+    val paymentAccountId: Long? = null,
 ) {
     val isTopLevel: Boolean get() = parentId == null
 }

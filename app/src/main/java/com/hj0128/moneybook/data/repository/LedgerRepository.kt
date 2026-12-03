@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package com.hj0128.moneybook.data.repository
 
 import com.hj0128.moneybook.data.local.dao.AccountDao
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -167,6 +170,46 @@ class LedgerRepository(
     fun observeBillingAmount(accountId: Long, cycle: BillingCycle): Flow<Long> =
         accountDao.observeCardSpend(accountId, cycle.start.toEpochDay(), cycle.end.toEpochDay())
             .map { it.coerceAtLeast(0L) }
+
+    /**
+     * 날짜가 됐는데 아직 다 갚지 않은 신용카드 결제들. 자산 탭 맨 위에 알림으로 띄운다.
+     * 갚은 돈은 따로 적어 두지 않고, 그 결제 기간에 카드로 들어온 이체로 센다. 버튼 말고 직접 적은 카드값 이체도 함께 잡힌다.
+     */
+    fun observeDuePayments(today: LocalDate = LocalDate.now()): Flow<List<DuePayment>> =
+        observeAccounts(today).flatMapLatest { accounts ->
+            val cards = accounts.filter { it.type.isCredit && it.billingDay != null }
+            if (cards.isEmpty()) return@flatMapLatest flowOf(emptyList())
+            combine(
+                cards.map { card ->
+                    val due = BillingCycle.due(card.billingDay!!, card.statementStartDay, today)
+                    combine(
+                        observeBillingAmount(card.id, due.cycle),
+                        accountDao.observeTransfersInto(card.id, due.from.toEpochDay(), due.to.toEpochDay()),
+                    ) { amount, paid -> DuePayment(card, due.cycle, amount, paid) }
+                },
+            ) { list -> list.filter { it.remaining > 0L } }
+        }
+
+    /**
+     * 카드값을 갚는다. [parts] 는 (출금 계좌, 금액)마다 한 줄씩 "그 계좌 → 카드" 이체로 넣는다.
+     * 반은 A 통장, 반은 B 통장에서 낸 경우가 있어 여러 줄을 받는다.
+     */
+    suspend fun payCard(cardId: Long, parts: List<Pair<Long, Long>>, date: LocalDate, nowMillis: Long) {
+        parts.filter { it.second > 0L }.forEachIndexed { index, (fromId, amount) ->
+            addTransaction(
+                amount = amount,
+                type = TransactionType.TRANSFER,
+                categoryId = null,
+                accountId = fromId,
+                toAccountId = cardId,
+                date = date,
+                merchant = "",
+                memo = "카드값",
+                // 같은 시각이면 목록 순서가 들쭉날쭉하다. 줄 순서대로 쌓이게 1ms 씩 민다.
+                nowMillis = nowMillis + index,
+            )
+        }
+    }
 
     /** 자산 상세: 그 자산으로 들고 난 모든 내역. */
     fun observeAccountEntries(accountId: Long, period: LedgerPeriod): Flow<List<AccountEntry>> =
@@ -571,6 +614,7 @@ class LedgerRepository(
         performance: AccountPerformance? = null,
         billing: AccountBilling? = null,
         linkedAccountId: Long? = null,
+        paymentAccountId: Long? = null,
     ): Result<Long> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
@@ -602,6 +646,7 @@ class LedgerRepository(
                 billingDay = billing?.day?.takeIf { newType.isCredit },
                 statementStartDay = billing?.storedStartDay?.takeIf { newType.isCredit },
                 linkedAccountId = linkedAccountId?.takeIf { newType == AccountType.CHECK_CARD },
+                paymentAccountId = paymentAccountId?.takeIf { newType.isCredit },
             )
         )
         accountDao.replaceExclusions(id, performance?.excludedCategoryIds.orEmpty())
@@ -624,6 +669,7 @@ class LedgerRepository(
         performance: AccountPerformance? = null,
         billing: AccountBilling? = null,
         linkedAccountId: Long? = null,
+        paymentAccountId: Long? = null,
     ): Result<Unit> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
@@ -656,6 +702,7 @@ class LedgerRepository(
                 billingDay = billing?.day?.takeIf { newType.isCredit },
                 statementStartDay = billing?.storedStartDay?.takeIf { newType.isCredit },
                 linkedAccountId = linkedAccountId?.takeIf { newType == AccountType.CHECK_CARD },
+                paymentAccountId = paymentAccountId?.takeIf { newType.isCredit },
                 // 다른 상위로 옮기면 그 목록의 맨 끝에 넣는다. 예전 번호는 옮겨 간 곳에서 뜻이 없다.
                 sortOrder = if (parentId == current.parentId) current.sortOrder else accountDao.nextSortOrder(parentId),
             )
@@ -855,3 +902,13 @@ data class PaymentPart(
  */
 private val TransactionType.affectsPerformance: Boolean
     get() = this != TransactionType.TRANSFER
+
+/** 날짜가 된 카드 결제 하나. [amount] 는 그 결제의 이용 기간 금액, [paid] 는 그 결제로 갚은 이체 합계. */
+data class DuePayment(
+    val card: AccountBalance,
+    val cycle: BillingCycle,
+    val amount: Long,
+    val paid: Long,
+) {
+    val remaining: Long get() = (amount - paid).coerceAtLeast(0L)
+}

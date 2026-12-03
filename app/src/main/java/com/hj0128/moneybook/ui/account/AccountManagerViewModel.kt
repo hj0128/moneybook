@@ -12,6 +12,7 @@ import com.hj0128.moneybook.data.model.AccountType
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.data.repository.AccountBilling
+import com.hj0128.moneybook.data.repository.DuePayment
 import com.hj0128.moneybook.data.repository.AccountLimit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.data.repository.LedgerRepository
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /** 추가/수정 다이얼로그가 열려 있을 때의 대상. 카테고리 관리와 같은 갈래다. */
 sealed interface AccountEditTarget {
@@ -78,6 +80,20 @@ class AccountManagerViewModel(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    /** 날짜가 됐는데 아직 다 갚지 않은 카드 결제. 자산 탭 맨 위에 알림으로 띄운다. */
+    val duePayments: StateFlow<List<DuePayment>> = repository.observeDuePayments().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    /** 카드값을 갚는다. [parts] 는 (출금 계좌, 금액). 오늘 날짜로 계좌마다 이체 한 줄씩. */
+    fun payCard(cardId: Long, parts: List<Pair<Long, Long>>) {
+        viewModelScope.launch {
+            repository.payCard(cardId, parts, LocalDate.now(), System.currentTimeMillis())
+        }
+    }
 
     private val _editTarget = MutableStateFlow<AccountEditTarget?>(null)
     val editTarget: StateFlow<AccountEditTarget?> = _editTarget.asStateFlow()
@@ -150,6 +166,7 @@ class AccountManagerViewModel(
         performance: AccountPerformance?,
         billing: AccountBilling?,
         linkedAccountId: Long?,
+        paymentAccountId: Long?,
     ) {
         val target = _editTarget.value ?: return
         viewModelScope.launch {
@@ -157,10 +174,12 @@ class AccountManagerViewModel(
                 AccountEditTarget.NewTopLevel -> repository.addAccount(
                     name, type, colorArgb, initialBalance, limit, parentId = null, performance = performance, billing = billing,
                     linkedAccountId = linkedAccountId,
+                    paymentAccountId = paymentAccountId,
                 ).map { }
 
                 is AccountEditTarget.Edit -> repository.updateAccount(
                     target.account.id, name, type, colorArgb, initialBalance, limit, parentId, performance, billing, linkedAccountId,
+                    paymentAccountId,
                 )
             }
             result

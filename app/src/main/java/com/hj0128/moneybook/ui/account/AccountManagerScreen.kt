@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -87,6 +88,7 @@ import com.hj0128.moneybook.data.model.AccountType
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.PeriodUnit
 import com.hj0128.moneybook.data.repository.AccountBilling
+import com.hj0128.moneybook.data.repository.DuePayment
 import com.hj0128.moneybook.data.repository.AccountLimit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.ui.designsystem.component.PaletteGrid
@@ -127,6 +129,8 @@ fun AccountManagerScreen(
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val reorderDraft by viewModel.reorderDraft.collectAsStateWithLifecycle()
     val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
+    val duePayments by viewModel.duePayments.collectAsStateWithLifecycle()
+    var paying by remember { mutableStateOf<DuePayment?>(null) }
 
     // 순서 변경 중이면 뒤로가기는 모드만 끝낸다.
     BackHandler(enabled = reorderDraft != null) { viewModel.stopReorder() }
@@ -180,6 +184,10 @@ fun AccountManagerScreen(
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                     item(key = "total") { RemainingCard(accounts) }
+                    // 결제일이 된 카드값. 갚을 때까지 남는다. 자동으로 빼지 않는 건 실제 청구서와 금액이 자주 달라서다.
+                    items(duePayments, key = { "due-${it.card.id}" }) { due ->
+                        DuePaymentRow(due = due, onPay = { paying = due })
+                    }
                     items(accounts, key = { it.id }) { account ->
                         AccountRow(
                             account = account,
@@ -203,6 +211,18 @@ fun AccountManagerScreen(
             onDismiss = viewModel::dismissEdit,
             onSubmit = viewModel::submitEdit,
             onErrorShown = viewModel::clearError,
+        )
+    }
+
+    paying?.let { due ->
+        PayCardDialog(
+            due = due,
+            accounts = accounts.filter { it.type == AccountType.BANK },
+            onDismiss = { paying = null },
+            onPay = { parts ->
+                viewModel.payCard(due.card.id, parts)
+                paying = null
+            },
         )
     }
 
@@ -245,6 +265,118 @@ private fun RemainingCard(accounts: List<AccountBalance>) {
         }
     }
 }
+
+/**
+ * 결제일이 된 카드값 알림. "생활 카드 12/14 결제 · 남은 764,100원 [결제 완료]".
+ * 일부만 갚았으면 남은 금액으로 바뀌고, 다 갚으면 사라진다.
+ */
+@Composable
+private fun DuePaymentRow(due: DuePayment, onPay: () -> Unit) {
+    val date = due.cycle.paymentDate
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = Spacing.l, end = Spacing.s, top = Spacing.s, bottom = Spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${due.card.name} ${date.monthValue}/${date.dayOfMonth} 결제",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text = (if (due.paid > 0L) "남은 " else "") + due.remaining.formatWon(),
+                    style = MaterialTheme.typography.moneyTitle,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            FilledTonalButton(onClick = onPay) { Text("결제 완료") }
+        }
+    }
+}
+
+/**
+ * 카드값 결제 창. 처음에는 결제 계좌에 남은 금액 전부가 채워져 있다.
+ * 계좌를 바꾸거나, "다른 계좌에서 나눠 내기"로 줄을 늘려 반은 A 통장, 반은 B 통장처럼 낼 수 있다.
+ * 합계가 청구 금액과 달라도 막지 않는다. 실제 청구서가 앱이 센 금액과 다를 수 있다.
+ */
+@Composable
+private fun PayCardDialog(
+    due: DuePayment,
+    accounts: List<AccountBalance>,
+    onDismiss: () -> Unit,
+    onPay: (List<Pair<Long, Long>>) -> Unit,
+) {
+    val rows = remember(due) {
+        mutableStateListOf(PayRow(due.card.paymentAccountId, due.remaining.toString()))
+    }
+    val total = rows.sumOf { it.amountText.toLongOrNull() ?: 0L }
+    val left = due.remaining - total
+    val valid = rows.isNotEmpty() && rows.all { it.accountId != null && (it.amountText.toLongOrNull() ?: 0L) > 0L }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${due.card.name} ${due.cycle.paymentDate.monthValue}/${due.cycle.paymentDate.dayOfMonth} 결제") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = "결제할 금액 ${due.remaining.formatWon()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(Spacing.m))
+                rows.forEachIndexed { index, row ->
+                    LinkedAccountPicker(
+                        accounts = accounts,
+                        selectedId = row.accountId,
+                        onSelect = { rows[index] = row.copy(accountId = it) },
+                        noneLabel = "계좌 고르기",
+                    )
+                    Spacer(Modifier.height(Spacing.xs))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = row.amountText,
+                            onValueChange = { input -> rows[index] = row.copy(amountText = input.filter { it.isDigit() }.trimStart('0')) },
+                            suffix = { Text("원") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (rows.size > 1) {
+                            IconButton(onClick = { rows.removeAt(index) }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "이 계좌 빼기")
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(Spacing.m))
+                }
+                TextButton(onClick = { rows.add(PayRow(null, left.coerceAtLeast(0L).takeIf { it > 0L }?.toString().orEmpty())) }) {
+                    Text("+ 다른 계좌에서 나눠 내기")
+                }
+                Text(
+                    text = if (left >= 0) "남은 금액 ${left.formatWon()}" else "청구 금액보다 ${(-left).formatWon()} 많습니다",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onPay(rows.map { it.accountId!! to (it.amountText.toLongOrNull() ?: 0L) }) },
+                enabled = valid,
+            ) { Text("저장") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+/** 결제 창의 한 줄: 어느 계좌에서 얼마. */
+private data class PayRow(val accountId: Long?, val amountText: String)
 
 /**
  * 자산 한 줄. 이름 · 종류 왼쪽, 잔액은 오른쪽에 크게. 내역 줄과 같은 자리에 금액이 온다.
@@ -339,7 +471,12 @@ private fun RowMenu(name: String, onEdit: () -> Unit, onDelete: () -> Unit) {
  * 계좌가 하나도 없으면 고를 것이 없다고만 적는다.
  */
 @Composable
-private fun LinkedAccountPicker(accounts: List<AccountBalance>, selectedId: Long?, onSelect: (Long?) -> Unit) {
+private fun LinkedAccountPicker(
+    accounts: List<AccountBalance>,
+    selectedId: Long?,
+    onSelect: (Long?) -> Unit,
+    noneLabel: String = "연결 안 함",
+) {
     if (accounts.isEmpty()) {
         Text(
             text = "연결할 계좌가 없습니다. 먼저 계좌를 만들어 주세요.",
@@ -353,7 +490,7 @@ private fun LinkedAccountPicker(accounts: List<AccountBalance>, selectedId: Long
     Box {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = selected?.name ?: "연결 안 함",
+                text = selected?.name ?: noneLabel,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -361,7 +498,7 @@ private fun LinkedAccountPicker(accounts: List<AccountBalance>, selectedId: Long
             Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("연결 안 함") }, onClick = { expanded = false; onSelect(null) })
+            DropdownMenuItem(text = { Text(noneLabel) }, onClick = { expanded = false; onSelect(null) })
             accounts.forEach { account ->
                 DropdownMenuItem(
                     text = { Text(account.name) },
@@ -421,6 +558,7 @@ private fun AccountEditDialog(
         performance: AccountPerformance?,
         billing: AccountBilling?,
         linkedAccountId: Long?,
+        paymentAccountId: Long?,
     ) -> Unit,
     onErrorShown: () -> Unit,
 ) {
@@ -477,6 +615,8 @@ private fun AccountEditDialog(
     val billingValid = !effectiveType.isCredit || billingDayText.isEmpty() || (billingDay != null && statementStart != null)
     // 체크카드가 돈을 빼 갈 계좌. 안 고르면 예전처럼 카드 자체 잔액을 센다.
     var linkedAccountId by remember(target) { mutableStateOf(existing?.linkedAccountId) }
+    // 신용카드 결제 계좌. 결제 창에 미리 채울 뿐, 결제할 때 바꾸거나 나눌 수 있다.
+    var paymentAccountId by remember(target) { mutableStateOf(existing?.paymentAccountId) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -538,6 +678,17 @@ private fun AccountEditDialog(
                             }
                         }
                     }
+                }
+
+                if (effectiveType.isCredit) {
+                    Spacer(Modifier.height(Spacing.s))
+                    DialogLabel("결제 계좌")
+                    LinkedAccountPicker(
+                        accounts = bankAccounts,
+                        selectedId = paymentAccountId,
+                        onSelect = { paymentAccountId = it },
+                        noneLabel = "정하지 않음",
+                    )
                 }
 
                 if (effectiveType == AccountType.CHECK_CARD) {
@@ -746,6 +897,7 @@ private fun AccountEditDialog(
                         },
                         billingDay?.takeIf { effectiveType.isCredit }?.let { AccountBilling(it, statementStart ?: 1) },
                         linkedAccountId.takeIf { effectiveType == AccountType.CHECK_CARD },
+                        paymentAccountId.takeIf { effectiveType.isCredit },
                     )
                 },
                 // 한도나 실적을 고르고 금액을 비워 두면 무엇을 셀지 정할 수 없다. 저장 전에 막는다.

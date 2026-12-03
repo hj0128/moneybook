@@ -148,6 +148,9 @@ data class AccountBalance(
     /** 이번 달에 이 자산으로 쓴 돈(환불 뺀 값). */
     @ColumnInfo(name = "month_spend")
     val monthSpend: Long = 0L,
+    /** 신용카드 결제 계좌. 결제 창에 미리 채운다. */
+    @ColumnInfo(name = "payment_account_id")
+    val paymentAccountId: Long? = null,
 ) {
     /** 결제일을 적은 신용카드인지. */
     val hasBilling: Boolean get() = type.isCredit && billingDay != null
