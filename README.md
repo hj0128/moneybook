@@ -2,6 +2,12 @@
 
 혼자 쓰려고 만든 안드로이드 가계부입니다. 서버 없이 폰 안에만 저장하고, 쓴 돈을 적고 · 나눠 보고 · 카드값을 챙기는 데 집중합니다.
 
+| 내역 | 통계 | 자산 | 카드 상세 | 입력 |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/ledger.png" width="160"> | <img src="docs/screenshots/stats.png" width="160"> | <img src="docs/screenshots/assets.png" width="160"> | <img src="docs/screenshots/card.png" width="160"> | <img src="docs/screenshots/entry.png" width="160"> |
+
+<sub>화면의 금액과 이름은 테스트용 예시 데이터입니다.</sub>
+
 ## 주요 기능
 
 **내역**
