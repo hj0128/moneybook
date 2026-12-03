@@ -186,7 +186,10 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
                     linked != null -> "${account.type.label} · ${linked}에서 빠짐"
                     account.type.isCredit && billing != null -> {
                         val date = billing.paymentDate
-                        "${date.monthValue}월 ${date.dayOfMonth}일 결제" + if (date.isBefore(LocalDate.now())) "" else " 예정"
+                        // 어느 기간에 쓴 돈의 결제인지 제목 옆에 붙인다.
+                        "${date.monthValue}월 ${date.dayOfMonth}일 결제" + (if (date.isBefore(LocalDate.now())) "" else " 예정") +
+                            " (${billing.start.monthValue}월 ${billing.start.dayOfMonth}일 ~ " +
+                            "${billing.end.monthValue}월 ${billing.end.dayOfMonth}일)"
                     }
                     account.type.isCredit -> "${state.month.monthValue}월 카드 사용"
                     else -> "${account.type.label} 잔액"
@@ -211,19 +214,15 @@ private fun BalanceCard(account: AccountBalance, state: AssetDetailUiState) {
                     maxLines = 1,
                 )
                 if (account.type.isCredit && billing != null) {
+                    // 지난 결제에서 덜 낸 돈은 이번 결제에 붙고, 미리 더 낸 돈은 빠진다. 없으면 적지 않는다.
                     val carried = state.statement?.carried ?: 0L
-                    Text(
-                        text = "${billing.start.monthValue}월 ${billing.start.dayOfMonth}일 ~ " +
-                            "${billing.end.monthValue}월 ${billing.end.dayOfMonth}일 사용분" +
-                            when {
-                                // 지난 결제에서 덜 낸 돈은 이번 결제에 붙는다. 미리 더 낸 돈은 빠진다.
-                                carried > 0L -> " · 지난 미납 ${carried.formatWon()} 포함"
-                                carried < 0L -> " · 미리 낸 ${(-carried).formatWon()} 뺌"
-                                else -> ""
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (carried != 0L) {
+                        Text(
+                            text = if (carried > 0L) "미납금 ${carried.formatWon()} 포함" else "미리 낸 ${(-carried).formatWon()} 뺌",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     val statement = state.statement
                     if (statement != null) {
                         Spacer(Modifier.height(Spacing.m))
