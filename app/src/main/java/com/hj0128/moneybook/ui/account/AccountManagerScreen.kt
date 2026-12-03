@@ -417,13 +417,9 @@ private fun AccountRow(
             )
             // 체크카드는 어느 계좌에서 빠지는지, 결제일 있는 신용카드는 언제 결제인지 붙인다.
             // 이름이 곧 종류면("현금") 종류는 되풀이하지 않는다.
-            // 신용카드는 큰 금액이 안 낸 돈 전부라, 아래에 다음 결제(없으면 이번 달 사용)를 작게 붙인다.
+            // 결제일 있는 신용카드는 언제 결제인지만 붙인다. 금액은 오른쪽에 이미 있어 다시 적지 않는다.
             val subtitle = account.linkedAccountName?.let { "${account.type.label} · $it" }
-                ?: payDate?.let {
-                    "${account.type.label} · ${it.monthValue}/${it.dayOfMonth} 결제 ${account.billingAmount.formatWon()}"
-                }
-                ?: "${account.type.label} · ${LocalDate.now().monthValue}월 사용 ${account.monthSpend.formatWon()}"
-                    .takeIf { account.type.isCredit }
+                ?: payDate?.let { "${account.type.label} · ${it.monthValue}/${it.dayOfMonth} 결제" }
                 ?: account.type.label.takeIf { it != account.name }
             if (subtitle != null) {
                 Text(
