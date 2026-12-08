@@ -2,11 +2,16 @@ package com.hj0128.moneybook.di
 
 import android.content.Context
 import com.hj0128.moneybook.data.backup.BackupManager
+import com.hj0128.moneybook.data.book.BookMerger
 import com.hj0128.moneybook.data.book.LedgerBook
 import com.hj0128.moneybook.data.book.LedgerBookRepository
 import com.hj0128.moneybook.data.local.AppDatabase
+import com.hj0128.moneybook.data.prefs.AppLockRepository
 import com.hj0128.moneybook.data.prefs.SettingsRepository
 import com.hj0128.moneybook.data.repository.LedgerRepository
+import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.time.YearMonth
 
@@ -16,8 +21,9 @@ import java.time.YearMonth
  * 화면 몇 개짜리 앱에 Hilt 를 넣으면 빌드 설정만 복잡해진다.
  * 의존성이 늘어나 손이 아프기 시작할 때 Hilt 로 옮기면 된다(생성 지점이 여기 한 곳뿐이라 옮기기 쉽다).
  *
- * 가계부 데이터([ledgerRepository], [backupManager])는 지금 보는 가계부의 것이다.
- * 가계부를 바꾸면 화면을 처음부터 다시 띄워, 새 화면이 새 가계부로 ViewModel 을 만든다.
+ * 가계부는 모두 한 파일에 있다. 자산·카테고리는 함께 쓰고, 내역·예산·고정 지출은 가계부 표시로 나눈다.
+ * [ledgerRepository] 는 지금 보는 가계부 것이다. 가계부를 바꾸면 화면을 처음부터 다시 띄워,
+ * 새 화면이 새 가계부로 ViewModel 을 만든다.
  */
 class AppContainer(context: Context) {
 
@@ -25,7 +31,17 @@ class AppContainer(context: Context) {
 
     val settingsRepository: SettingsRepository = SettingsRepository(context)
 
+    /** 앱 잠금. 가계부와 상관없이 앱 하나에 하나다. */
+    val appLock: AppLockRepository = AppLockRepository(appContext)
+
     val ledgerBooks: LedgerBookRepository = LedgerBookRepository(appContext)
+
+    private val database: AppDatabase = AppDatabase.open(appContext)
+
+    init {
+        // 가계부마다 파일이 따로이던 때의 파일이 남아 있으면 이 파일로 합친다. 첫 화면 전에 끝나야 한다.
+        runBlocking(Dispatchers.IO) { BookMerger.mergeAll(appContext, database, ledgerBooks.books.first()) }
+    }
 
     /**
      * 지금 보는 가계부. 첫 화면을 그리기 전에 알아야 해서 앱을 켤 때 한 번 기다려 읽는다.
@@ -37,31 +53,28 @@ class AppContainer(context: Context) {
 
     private val repositories = mutableMapOf<Long, LedgerRepository>()
 
-    private val database: AppDatabase get() = databaseOf(currentBookId)
-
     val ledgerRepository: LedgerRepository
         get() = synchronized(repositories) {
             repositories.getOrPut(currentBookId) {
-                val db = database
                 LedgerRepository(
-                    transactionDao = db.transactionDao(),
-                    categoryDao = db.categoryDao(),
-                    accountDao = db.accountDao(),
-                    recurringDao = db.recurringDao(),
-                    budgetDao = db.budgetDao(),
+                    transactionDao = database.transactionDao(),
+                    categoryDao = database.categoryDao(),
+                    accountDao = database.accountDao(),
+                    recurringDao = database.recurringDao(),
+                    budgetDao = database.budgetDao(),
+                    bookId = currentBookId,
                 )
             }
         }
 
+    /** 백업은 앱 전체(모든 가계부), CSV 내보내기는 지금 보는 가계부다. */
     val backupManager: BackupManager
-        get() = database.let {
-            BackupManager(
-                context = appContext,
-                database = it,
-                transactionDao = it.transactionDao(),
-                fileName = LedgerBook.fileNameOf(currentBookId),
-            )
-        }
+        get() = BackupManager(
+            context = appContext,
+            database = database,
+            transactionDao = database.transactionDao(),
+            bookId = currentBookId,
+        )
 
     /** 다음에 만드는 화면부터 [book] 을 본다. 이미 떠 있는 화면은 부르는 쪽이 다시 띄운다. */
     suspend fun switchTo(book: LedgerBook) {
@@ -69,25 +82,26 @@ class AppContainer(context: Context) {
         currentBookId = book.id
     }
 
-    /** 가계부 고르는 창에 적을 이번 달 지출. 아직 한 번도 안 연 가계부면 여기서 파일이 만들어진다. */
+    /** 가계부 고르는 창에 적을 이번 달 지출. */
     suspend fun monthExpense(book: LedgerBook, month: YearMonth): Long =
-        databaseOf(book.id).transactionDao()
-            .expenseBetween(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
+        database.transactionDao()
+            .expenseBetween(book.id, month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
 
-    suspend fun transactionCount(book: LedgerBook): Int = databaseOf(book.id).transactionDao().count()
+    suspend fun transactionCount(book: LedgerBook): Int = database.transactionDao().count(book.id)
 
     /**
-     * 가계부를 파일째 지운다. 지금 보는 가계부는 지울 수 없다(화면들이 그 파일을 읽고 있다).
+     * 가계부를 지운다. 그 가계부의 내역·예산·고정 지출이 사라지고, 자산과 카테고리는 다른 가계부가 쓰니 남는다.
+     * 지금 보는 가계부는 지울 수 없다(화면들이 그 가계부를 보고 있다).
      * 마지막 한 권은 늘 지금 보는 가계부라 저절로 막힌다.
      */
     suspend fun deleteBook(book: LedgerBook) {
         require(book.id != currentBookId) { "지금 보고 있는 가계부는 지울 수 없습니다." }
         synchronized(repositories) { repositories.remove(book.id) }
-        AppDatabase.close(book.fileName)
-        appContext.deleteDatabase(book.fileName)
+        database.withTransaction {
+            database.transactionDao().deleteBook(book.id)
+            database.recurringDao().deleteBook(book.id)
+            database.budgetDao().deleteBook(book.id)
+        }
         ledgerBooks.remove(book.id)
-        settingsRepository.clearLastBackupAt(book.id)
     }
-
-    private fun databaseOf(bookId: Long): AppDatabase = AppDatabase.open(appContext, LedgerBook.fileNameOf(bookId))
 }

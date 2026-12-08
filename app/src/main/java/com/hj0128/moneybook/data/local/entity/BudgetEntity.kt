@@ -3,6 +3,7 @@ package com.hj0128.moneybook.data.local.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Index
 import com.hj0128.moneybook.data.model.Budget
 import com.hj0128.moneybook.data.model.PeriodUnit
 import java.time.YearMonth
@@ -17,12 +18,14 @@ import java.time.YearMonth
  * 주기는 카테고리마다 고른다. 식비처럼 달마다 비슷한 것은 매월, 여행·경조사처럼 몇 달에 한 번
  * 크게 나가는 것은 매년이 맞다. 매년 예산도 "이 달부터"로 적어, 주기를 바꾼 달 앞쪽 기록은 그대로 남는다.
  *
+ * 예산은 가계부마다 따로 둔다. 카테고리는 같이 써도 "집" 식비와 "내 용돈" 식비는 다른 돈이다.
+ *
  * 소분류 지출은 대분류 예산에 함께 센다. 카테고리별 탭이 소분류를 대분류로 합쳐 보여주니
  * 예산도 같은 덩어리여야 "식비 42만 / 50만"이 탭의 식비 금액과 맞는다.
  */
 @Entity(
     tableName = "budgets",
-    primaryKeys = ["category_id", "year_month"],
+    primaryKeys = ["book_id", "category_id", "year_month"],
     foreignKeys = [
         ForeignKey(
             entity = CategoryEntity::class,
@@ -32,6 +35,7 @@ import java.time.YearMonth
             onDelete = ForeignKey.CASCADE,
         ),
     ],
+    indices = [Index("category_id")],
 )
 data class BudgetEntity(
     @ColumnInfo(name = "category_id")
@@ -43,6 +47,8 @@ data class BudgetEntity(
     val amount: Long?,
     @ColumnInfo(name = "period", defaultValue = "'MONTH'")
     val period: PeriodUnit = PeriodUnit.MONTH,
+    @ColumnInfo(name = "book_id", defaultValue = "1")
+    val bookId: Long = 1L,
 )
 
 fun YearMonth.toKey(): Int = year * 100 + monthValue

@@ -80,6 +80,30 @@ fun Activity.reopenForBook() {
     )
 }
 
+/**
+ * 지금 보는 가계부. 가계부가 한 권뿐이면 null 이다(이름 줄을 감춘다).
+ * 하단 바의 어느 탭에서든 같은 자리에서 가계부를 바꿀 수 있게, 탭마다 상단 바에 이 값을 넘긴다.
+ */
+@Composable
+fun currentBookIfMany(
+    viewModel: LedgerBookViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = LedgerBookViewModel.Factory),
+): LedgerBook? {
+    val books by viewModel.books.collectAsStateWithLifecycle()
+    return books.takeIf { it.size > 1 }?.firstOrNull { it.id == viewModel.currentBookId }
+}
+
+/** [BookChip] 과 고르는 창을 한데 묶었다. 누르면 창이 열리고, 고르면 그 가계부로 바뀐다. */
+@Composable
+fun BookSwitchChip(
+    book: LedgerBook,
+    modifier: Modifier = Modifier,
+    viewModel: LedgerBookViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = LedgerBookViewModel.Factory),
+) {
+    var choosing by remember { mutableStateOf(false) }
+    BookChip(book = book, onClick = { choosing = true }, modifier = modifier)
+    if (choosing) LedgerBookSheet(viewModel = viewModel, onDismiss = { choosing = false })
+}
+
 /** 가계부 화면 맨 위의 "● 집 ▾". 누르면 가계부를 고르는 창이 열린다. */
 @Composable
 fun BookChip(book: LedgerBook, onClick: () -> Unit, modifier: Modifier = Modifier) {

@@ -23,7 +23,7 @@ data class BackupInfo(
  *
  * - CSV: 엑셀·구글 시트에서 열어 보는 용도. 사람이 읽는 파일이라 복원에는 쓰지 않는다.
  *   카테고리 색, 한도, 순서 같은 것은 담기지 않는다.
- * - 백업 파일: DB 파일 그대로. 카테고리·자산·한도·나눈 결제까지 앱 데이터 전체를 되살린다.
+ * - 백업 파일: DB 파일 그대로. 모든 가계부의 내역·카테고리·자산·나눈 결제까지 앱 데이터 전체를 되살린다.
  *   형식을 따로 만들지 않고 DB 를 통째로 복사하면, 앞으로 컬럼이 늘어나도 백업 코드는 손댈 일이 없다.
  *   예전 버전 백업은 복원 후 앱이 켜질 때 Room 마이그레이션이 최신으로 올려 준다.
  *
@@ -34,16 +34,18 @@ class BackupManager(
     private val context: Context,
     private val database: AppDatabase,
     private val transactionDao: TransactionDao,
-    /** 지금 보는 가계부의 파일. 백업과 복원은 이 가계부 한 권만 다룬다. */
-    private val fileName: String = AppDatabase.DB_NAME,
+    /** CSV 로 내보낼 가계부. 백업 파일은 가계부를 가리지 않고 앱 전체다. */
+    private val bookId: Long,
 ) {
+
+    private val fileName: String = AppDatabase.DB_NAME
 
     private val dbFile: File get() = context.getDatabasePath(fileName)
 
-    /** 모든 내역을 CSV 로. 돌려주는 값은 내보낸 줄 수. */
+    /** 이 가계부의 모든 내역을 CSV 로. 돌려주는 값은 내보낸 줄 수. */
     suspend fun exportCsv(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val rows = transactionDao.exportRows()
+            val rows = transactionDao.exportRows(bookId)
             val output = context.contentResolver.openOutputStream(uri)
                 ?: error("파일을 열 수 없습니다.")
             output.bufferedWriter(Charsets.UTF_8).use { writer ->

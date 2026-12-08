@@ -52,6 +52,7 @@ import com.hj0128.moneybook.data.model.TransactionType
         Index("to_account_id"),
         Index("split_group_id"),
         Index("recurring_id"),
+        Index("book_id"),
     ],
 )
 data class TransactionEntity(
@@ -100,4 +101,16 @@ data class TransactionEntity(
      */
     @ColumnInfo(name = "excluded_from_performance", defaultValue = "0")
     val excludedFromPerformance: Boolean = false,
+    /**
+     * 어느 가계부의 내역인지. 자산과 카테고리는 모든 가계부가 같이 쓰고, 내역만 가계부마다 따로 본다.
+     * 잔액은 이 칸을 보지 않는다. 어느 가계부에 적었든 통장에서 나간 돈은 나간 돈이다.
+     */
+    @ColumnInfo(name = "book_id", defaultValue = "1")
+    val bookId: Long,
+    /**
+     * 카드 자동 할인으로 깎인 돈. [amount] 는 할인을 뺀, 실제로 청구되는 금액이다.
+     * 그래서 잔액·카드값·통계·실적은 이 칸을 몰라도 맞다. 원래 가격은 amount + discount.
+     */
+    @ColumnInfo(name = "discount", defaultValue = "0")
+    val discount: Long = 0L,
 )

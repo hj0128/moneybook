@@ -1,6 +1,7 @@
 package com.hj0128.moneybook.data.model
 
 import androidx.room.ColumnInfo
+import com.hj0128.moneybook.util.formatWon
 import java.time.LocalDate
 
 /** 리스트 화면에서 쓰는 조회 전용 모델(거래 + 카테고리/자산 이름을 조인한 결과). */
@@ -35,6 +36,8 @@ data class TransactionDetail(
     /** 이 내역만 카드 실적에서 뺐는지. */
     @ColumnInfo(name = "excluded_from_performance")
     val excludedFromPerformance: Boolean = false,
+    /** 카드 자동 할인으로 깎인 돈. [amount] 는 이미 뺀 금액이다. */
+    val discount: Long = 0L,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(dateEpochDay)
 
@@ -69,7 +72,9 @@ data class TransactionDetail(
         } else {
             listOfNotNull(categoryName ?: "미분류", accountName).joinToString(" | ") +
                 // 실적 막대의 숫자가 왜 합계보다 작은지 목록에서 바로 알 수 있게.
-                if (excludedFromPerformance && type == TransactionType.EXPENSE) " · 실적 제외" else ""
+                (if (excludedFromPerformance && type == TransactionType.EXPENSE) " · 실적 제외" else "") +
+                // 금액은 할인 뒤 값이다. 얼마 아꼈는지는 여기서 보여 준다.
+                (if (discount > 0L) " · ${discount.formatWon()} 할인" else "")
         }
 }
 
@@ -154,7 +159,11 @@ data class AccountBalance(
     /** 실적 기간을 결제 이용 기간과 따로 세는지. */
     @ColumnInfo(name = "performance_own_start")
     val performanceOwnStart: Boolean = false,
+    @ColumnInfo(name = "discount_rules")
+    val discountRules: String? = null,
 ) {
+    val discounts: List<DiscountRule> get() = DiscountRule.decode(discountRules)
+
     /**
      * 실제로 매월 실적을 세기 시작하는 날. 결제일 있는 신용카드는 따로 정하지 않았으면 결제 이용 기간 시작일을 따른다.
      * 실적 셈과 화면의 실적 기간은 모두 이 값을 쓴다.

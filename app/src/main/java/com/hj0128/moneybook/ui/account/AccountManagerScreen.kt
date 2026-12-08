@@ -37,6 +37,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -58,6 +59,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.TopAppBarDefaults
+import com.hj0128.moneybook.ui.book.BookSwitchChip
+import com.hj0128.moneybook.ui.book.currentBookIfMany
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -94,12 +98,14 @@ import com.hj0128.moneybook.data.repository.DuePayment
 import com.hj0128.moneybook.data.repository.AccountLimit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.ui.designsystem.component.PaletteGrid
-import com.hj0128.moneybook.ui.designsystem.component.LimitGauge
 import com.hj0128.moneybook.ui.designsystem.component.PerformanceGauge
 import com.hj0128.moneybook.ui.designsystem.component.ReorderableList
 import com.hj0128.moneybook.ui.designsystem.theme.CategoryPalette
 import com.hj0128.moneybook.ui.designsystem.theme.paletteColorOrDefault
 import com.hj0128.moneybook.util.formatWon
+import com.hj0128.moneybook.data.model.DiscountKind
+import com.hj0128.moneybook.data.model.DiscountRule
+import com.hj0128.moneybook.data.model.DiscountTarget
 import com.hj0128.moneybook.util.withSubjectJosa
 
 /** 종류 고르기의 큰 칸. 카드는 한 칸이고, 고르면 아래에서 신용/체크를 고른다. */
@@ -126,6 +132,9 @@ fun AccountManagerScreen(
 ) {
     val nodes by viewModel.nodes.collectAsStateWithLifecycle()
     val accounts = nodes.flatMap { listOf(it.account) + it.children }
+    val shownNodes by viewModel.shownNodes.collectAsStateWithLifecycle()
+    val shown = shownNodes.flatMap { listOf(it.account) + it.children }
+    val thisBookOnly by viewModel.thisBookOnly.collectAsStateWithLifecycle()
     val editTarget by viewModel.editTarget.collectAsStateWithLifecycle()
     val deleteTarget by viewModel.deleteTarget.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
@@ -133,6 +142,7 @@ fun AccountManagerScreen(
     val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
     val duePayments by viewModel.duePayments.collectAsStateWithLifecycle()
     var paying by remember { mutableStateOf<DuePayment?>(null) }
+    val book = currentBookIfMany()
 
     // 순서 변경 중이면 뒤로가기는 모드만 끝낸다.
     BackHandler(enabled = reorderDraft != null) { viewModel.stopReorder() }
@@ -141,6 +151,8 @@ fun AccountManagerScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
+                // 이름 줄이 붙으면 기본 높이에서는 제목이 눌린다. 내역 탭과 같은 높이다.
+                expandedHeight = if (book != null && reorderDraft == null) 88.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
                 navigationIcon = {
                     if (reorderDraft != null || onBack != null) {
                         IconButton(onClick = { if (reorderDraft != null) viewModel.stopReorder() else onBack?.invoke() }) {
@@ -148,7 +160,15 @@ fun AccountManagerScreen(
                         }
                     }
                 },
-                title = { Text(if (reorderDraft != null) "순서 변경" else "자산") },
+                title = {
+                    Column {
+                        // 어느 탭에서든 같은 자리에서 가계부를 바꾼다. 순서를 바꾸는 중에는 감춘다.
+                        if (book != null && reorderDraft == null) {
+                            BookSwitchChip(book = book, modifier = Modifier.padding(start = Spacing.s))
+                        }
+                        Text(if (reorderDraft != null) "순서 변경" else "자산")
+                    }
+                },
                 actions = {
                     if (reorderDraft != null) {
                         TextButton(onClick = viewModel::stopReorder) { Text("완료") }
@@ -185,14 +205,38 @@ fun AccountManagerScreen(
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
-                    item(key = "total") { RemainingCard(accounts) }
+                    item(key = "total") { RemainingCard(shown) }
+                    // 자산은 모든 가계부가 같이 쓴다. 이 가계부에서 쓰는 것만 추려 볼 수 있다. 잔액은 어느 쪽이든 실제 잔액이다.
+                    if (book != null) {
+                        item(key = "scope") {
+                            Row(
+                                modifier = Modifier.padding(horizontal = Spacing.l),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                            ) {
+                                FilterChip(
+                                    selected = !thisBookOnly,
+                                    onClick = { viewModel.setThisBookOnly(false) },
+                                    label = { Text("전체") },
+                                )
+                                FilterChip(
+                                    selected = thisBookOnly,
+                                    onClick = { viewModel.setThisBookOnly(true) },
+                                    label = { Text(book.name) },
+                                )
+                            }
+                        }
+                    }
                     // 결제일이 된 카드값. 갚을 때까지 남는다. 자동으로 빼지 않는 건 실제 청구서와 금액이 자주 달라서다.
-                    items(duePayments, key = { "due-${it.card.id}" }) { due ->
+                    val shownIds = shown.mapTo(HashSet()) { it.id }
+                    items(duePayments.filter { it.card.id in shownIds }, key = { "due-${it.card.id}" }) { due ->
                         DuePaymentRow(due = due, onPay = { paying = due })
                     }
-                    items(accounts, key = { it.id }) { account ->
+                    // 종류별로 묶어 보인다. 체크카드는 연결 계좌 밑에 붙어 한 세트로 보인다.
+                    items(groupAccountsForList(shown), key = { it.account.id }) { item ->
+                        val account = item.account
                         AccountRow(
                             account = account,
+                            nested = item.nested,
                             onOpen = { onOpenAccount(account.id) },
                             onEdit = { viewModel.startEdit(account) },
                             onDelete = { viewModel.startDelete(account) },
@@ -388,6 +432,7 @@ private data class PayRow(val accountId: Long?, val amountText: String)
 @Composable
 private fun AccountRow(
     account: AccountBalance,
+    nested: Boolean,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -397,8 +442,9 @@ private fun AccountRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "${account.name} 자세히 보기", onClick = onOpen)
-            .padding(start = Spacing.l)
-            .heightIn(min = 64.dp),
+            // 계좌에 딸린 체크카드는 계좌 이름 줄에 맞춰 들여 쓴다. 따로 노는 자산이 아니라 그 계좌의 카드로 보인다.
+            .padding(start = if (nested) Spacing.l + 12.dp + Spacing.l else Spacing.l)
+            .heightIn(min = if (nested) 52.dp else 64.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -418,7 +464,9 @@ private fun AccountRow(
             // 체크카드는 어느 계좌에서 빠지는지, 결제일 있는 신용카드는 언제 결제인지 붙인다.
             // 이름이 곧 종류면("현금") 종류는 되풀이하지 않는다.
             // 결제일 있는 신용카드는 언제 결제인지만 붙인다. 금액은 오른쪽에 이미 있어 다시 적지 않는다.
-            val subtitle = account.linkedAccountName?.let { "${account.type.label} · $it" }
+            // 계좌 밑에 붙은 체크카드는 어느 계좌인지 자리로 보이니 종류만 적는다.
+            val subtitle = account.type.label.takeIf { nested }
+                ?: account.linkedAccountName?.let { "${account.type.label} · $it" }
                 ?: payDate?.let { "${account.type.label} · ${it.monthValue}/${it.dayOfMonth} 결제" }
                 ?: account.type.label.takeIf { it != account.name }
             if (subtitle != null) {
@@ -558,6 +606,7 @@ private fun AccountEditDialog(
         billing: AccountBilling?,
         linkedAccountId: Long?,
         paymentAccountId: Long?,
+        discounts: List<DiscountRule>,
     ) -> Unit,
     onErrorShown: () -> Unit,
 ) {
@@ -574,9 +623,6 @@ private fun AccountEditDialog(
     var initialBalanceText by remember(target) {
         mutableStateOf(existing?.initialBalance?.takeIf { it != 0L }?.toString().orEmpty())
     }
-    // null 이면 한도 없음. 대부분의 자산은 한도가 없어서 기본값도 없음이다.
-    var limitPeriod by remember(target) { mutableStateOf(existing?.limitPeriod) }
-    var limitText by remember(target) { mutableStateOf(existing?.limitAmount?.toString().orEmpty()) }
     var performancePeriod by remember(target) { mutableStateOf(existing?.performancePeriod) }
     // 단계마다 한 칸. 단계를 안 쓰면 한 칸뿐이다.
     val performanceTexts = remember(target) {
@@ -606,6 +652,8 @@ private fun AccountEditDialog(
     // 상위는 수정 창에서 바꾸지 않는다. 카테고리 소분류처럼 들어온 자리가 곧 자리다.
     val parentId = existing?.parentId
     val effectiveType = type
+    val hasNoOwnBalance = effectiveType == AccountType.CHECK_CARD
+    val hasPerformance = effectiveType.isCard || effectiveType == AccountType.POINT
     // 결제일은 비워 둘 수 있다(결제 예정액을 안 본다). 적었으면 1~31.
     var billingDayText by remember(target) { mutableStateOf(existing?.billingDay?.toString().orEmpty()) }
     var statementStartText by remember(target) {
@@ -618,6 +666,10 @@ private fun AccountEditDialog(
     var linkedAccountId by remember(target) { mutableStateOf(existing?.linkedAccountId) }
     // 신용카드 결제 계좌. 결제 창에 미리 채울 뿐, 결제할 때 바꾸거나 나눌 수 있다.
     var paymentAccountId by remember(target) { mutableStateOf(existing?.paymentAccountId) }
+    // 카드 자동 할인. 고르는 창에서 하나씩 더하고 고친다.
+    val discounts = remember(target) { mutableStateListOf<DiscountRule>().apply { addAll(existing?.discounts.orEmpty()) } }
+    // 고치는 할인 규칙의 자리. -1 이면 새로 더하는 중, null 이면 창이 닫혀 있다.
+    var editingDiscount by remember(target) { mutableStateOf<Int?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -632,7 +684,7 @@ private fun AccountEditDialog(
         text = {
             Column(
                 modifier = Modifier
-                    // 한도 칸까지 처음부터 보이게 넉넉히 둔다. 잘려서 스크롤해야 보이면 있는 줄 모른다.
+                    // 실적 칸까지 처음부터 보이게 넉넉히 둔다. 잘려서 스크롤해야 보이면 있는 줄 모른다.
                     .heightIn(max = 600.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
@@ -748,163 +800,161 @@ private fun AccountEditDialog(
                 DialogLabel("색상")
                 PaletteGrid(selected = colorArgb, onSelect = { colorArgb = it })
 
-                Spacer(Modifier.height(Spacing.s))
-                OutlinedTextField(
-                    value = initialBalanceText,
-                    onValueChange = { input -> initialBalanceText = input.filter { it.isDigit() } },
-                    label = { Text("시작 잔액") },
-                    // 고칠 때만 적는다. 시작 잔액과 지금 잔액이 다른 까닭은 쓰는 사람이 바로 알기 어렵다.
-                    supportingText = existing?.let { { Text("지금 잔액 ${it.balance.formatWon()} 은 거래에서 계산된 값입니다.") } },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(Spacing.l))
-                DialogLabel("한도")
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    limitOptions.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = option == limitPeriod,
-                            onClick = { limitPeriod = option },
-                            shape = SegmentedButtonDefaults.itemShape(index, limitOptions.size),
-                        ) {
-                            Text(option.limitLabel())
-                        }
-                    }
-                }
-                if (limitPeriod != null) {
+                // 체크카드는 연결 계좌에서 돈이 빠지므로 자기 잔액이 없다. 시작 잔액도 묻지 않는다.
+                if (!hasNoOwnBalance) {
                     Spacer(Modifier.height(Spacing.s))
                     OutlinedTextField(
-                        value = limitText,
-                        onValueChange = { input -> limitText = input.filter { it.isDigit() } },
-                        label = { Text("한도 금액") },
+                        value = initialBalanceText,
+                        onValueChange = { input -> initialBalanceText = input.filter { it.isDigit() } },
+                        label = { Text("시작 잔액") },
+                        // 고칠 때만 적는다. 시작 잔액과 지금 잔액이 다른 까닭은 쓰는 사람이 바로 알기 어렵다.
+                        supportingText = existing?.let { { Text("지금 잔액 ${it.balance.formatWon()} 은 거래에서 계산된 값입니다.") } },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
-                // 실적은 한도와 따로 정한다. 복지카드처럼 한도가 있으면서 실적도 채워야 하는 카드가 있다.
-                Spacer(Modifier.height(Spacing.l))
-                DialogLabel("실적")
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    limitOptions.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = option == performancePeriod,
-                            onClick = { performancePeriod = option },
-                            shape = SegmentedButtonDefaults.itemShape(index, limitOptions.size),
-                        ) {
-                            Text(option.limitLabel())
+                // 실적은 카드와 포인트(복지카드처럼 실적을 채워야 하는 것)만. 현금·계좌에는 실적이 없다.
+                if (hasPerformance) {
+                    Spacer(Modifier.height(Spacing.l))
+                    DialogLabel("실적")
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        periodOptions.forEachIndexed { index, option ->
+                            SegmentedButton(
+                                selected = option == performancePeriod,
+                                onClick = { performancePeriod = option },
+                                shape = SegmentedButtonDefaults.itemShape(index, periodOptions.size),
+                            ) {
+                                Text(option.periodLabel())
+                            }
                         }
                     }
-                }
-                if (performancePeriod != null) {
-                    Spacer(Modifier.height(Spacing.s))
-                    // 카드사마다 실적을 1일부터 세지 않기도 한다("매월 15일 ~ 다음 달 14일"). 매년 실적은 늘 1월 1일부터다.
-                    // 결제일 있는 신용카드는 실적도 결제 이용 기간으로 센다. 다르게 세는 카드만 따로 정한다.
-                    val followsBilling = performancePeriod == PeriodUnit.MONTH && effectiveType.isCredit && billingDay != null
-                    if (followsBilling) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .toggleable(value = ownStartDay, role = Role.Checkbox, onValueChange = { ownStartDay = it }),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = ownStartDay, onCheckedChange = null)
-                            Spacer(Modifier.width(Spacing.s))
-                            Text("실적 기간 따로 정하기", style = MaterialTheme.typography.bodyMedium)
+                    if (performancePeriod != null) {
+                        Spacer(Modifier.height(Spacing.s))
+                        // 카드사마다 실적을 1일부터 세지 않기도 한다("매월 15일 ~ 다음 달 14일"). 매년 실적은 늘 1월 1일부터다.
+                        // 결제일 있는 신용카드는 실적도 결제 이용 기간으로 센다. 다르게 세는 카드만 따로 정한다.
+                        val followsBilling = performancePeriod == PeriodUnit.MONTH && effectiveType.isCredit && billingDay != null
+                        if (followsBilling) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(value = ownStartDay, role = Role.Checkbox, onValueChange = { ownStartDay = it }),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = ownStartDay, onCheckedChange = null)
+                                Spacer(Modifier.width(Spacing.s))
+                                Text("실적 기간 따로 정하기", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (!ownStartDay) {
+                                val start = statementStart ?: 1
+                                Text(
+                                    text = if (start == 1) "결제 이용 기간과 같이 매월 1일부터 셉니다."
+                                    else "결제 이용 기간과 같이 ${start}일부터 다음 달 ${start - 1}일까지 셉니다.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(Spacing.s))
+                            }
                         }
-                        if (!ownStartDay) {
-                            val start = statementStart ?: 1
-                            Text(
-                                text = if (start == 1) "결제 이용 기간과 같이 매월 1일부터 셉니다."
-                                else "결제 이용 기간과 같이 ${start}일부터 다음 달 ${start - 1}일까지 셉니다.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (performancePeriod == PeriodUnit.MONTH && (!followsBilling || ownStartDay)) {
+                            OutlinedTextField(
+                                value = startDayText,
+                                onValueChange = { input -> startDayText = input.filter { it.isDigit() }.take(2) },
+                                label = { Text("세기 시작하는 날") },
+                                prefix = { Text("매월 ") },
+                                suffix = { Text("일") },
+                                isError = startDay == null,
+                                // 1일이면 달력 그대로라 적을 것이 없다. 다른 날이면 언제까지인지가 바로 안 보인다.
+                                supportingText = when {
+                                    startDay == null -> { { Text("1부터 31 사이로 적어 주세요.") } }
+                                    shownStartDay == 1 -> null
+                                    else -> {
+                                        {
+                                            Text(
+                                                "${shownStartDay}일부터 다음 달 ${shownStartDay - 1}일까지 셉니다. " +
+                                                    "그날이 없는 달은 마지막 날부터 셉니다."
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            Spacer(Modifier.height(Spacing.s))
+                            Spacer(Modifier.height(Spacing.xs))
                         }
-                    }
-                    if (performancePeriod == PeriodUnit.MONTH && (!followsBilling || ownStartDay)) {
-                        OutlinedTextField(
-                            value = startDayText,
-                            onValueChange = { input -> startDayText = input.filter { it.isDigit() }.take(2) },
-                            label = { Text("세기 시작하는 날") },
-                            prefix = { Text("매월 ") },
-                            suffix = { Text("일") },
-                            isError = startDay == null,
-                            // 1일이면 달력 그대로라 적을 것이 없다. 다른 날이면 언제까지인지가 바로 안 보인다.
-                            supportingText = when {
-                                startDay == null -> { { Text("1부터 31 사이로 적어 주세요.") } }
-                                shownStartDay == 1 -> null
-                                else -> {
+                        performanceTexts.forEachIndexed { index, text ->
+                            val isLast = index == performanceTexts.lastIndex
+                            OutlinedTextField(
+                                value = text,
+                                onValueChange = { input -> performanceTexts[index] = input.filter { it.isDigit() } },
+                                // 한 칸이면 예전처럼 "실적 금액". 단계를 더하면 몇 단계인지 적는다(저장할 때 작은 것부터 다시 매긴다).
+                                label = { Text(if (performanceTexts.size == 1) "실적 금액" else "${index + 1}단계 금액") },
+                                trailingIcon = if (performanceTexts.size > 1) {
                                     {
-                                        Text(
-                                            "${shownStartDay}일부터 다음 달 ${shownStartDay - 1}일까지 셉니다. " +
-                                                "그날이 없는 달은 마지막 날부터 셉니다."
-                                        )
+                                        IconButton(onClick = {
+                                            performanceTexts.removeAt(index)
+                                            benefitTexts.removeAt(index)
+                                        }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "${index + 1}단계 빼기")
+                                        }
                                     }
-                                }
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(Spacing.xs))
-                    }
-                    performanceTexts.forEachIndexed { index, text ->
-                        val isLast = index == performanceTexts.lastIndex
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { input -> performanceTexts[index] = input.filter { it.isDigit() } },
-                            // 한 칸이면 예전처럼 "실적 금액". 단계를 더하면 몇 단계인지 적는다(저장할 때 작은 것부터 다시 매긴다).
-                            label = { Text(if (performanceTexts.size == 1) "실적 금액" else "${index + 1}단계 금액") },
-                            trailingIcon = if (performanceTexts.size > 1) {
-                                {
-                                    IconButton(onClick = {
-                                        performanceTexts.removeAt(index)
-                                        benefitTexts.removeAt(index)
-                                    }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "${index + 1}단계 빼기")
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        // 금액 바로 아래에 둔다. 어느 금액의 혜택인지 칸 위치로 알 수 있다.
-                        // 띄우지 않으면 혜택 칸의 라벨이 금액 칸 테두리에 붙는다.
-                        Spacer(Modifier.height(Spacing.xs))
-                        OutlinedTextField(
-                            value = benefitTexts[index],
-                            onValueChange = { input -> benefitTexts[index] = input.replace('\n', ' ').take(MaxBenefitLength) },
-                            label = { Text(if (performanceTexts.size == 1) "혜택 (선택)" else "${index + 1}단계 혜택 (선택)") },
-                            placeholder = { Text("예: 통신비 1만원 할인") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        // 다음 단계와 나눈다. 붙어 있으면 어느 혜택이 어느 금액 것인지 헷갈린다.
-                        if (!isLast) Spacer(Modifier.height(Spacing.m))
-                    }
-                    // "30만원 이상 5%, 70만원 이상 10%"처럼 혜택이 단계로 나뉘는 카드용. 다섯 단계면 충분하다.
-                    if (performanceTexts.size < MaxPerformanceTiers) {
-                        TextButton(onClick = {
-                            performanceTexts.add("")
-                            benefitTexts.add("")
-                        }) {
-                            Icon(Icons.Rounded.Add, contentDescription = null)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Text("단계 추가")
+                                } else {
+                                    null
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            // 금액 바로 아래에 둔다. 어느 금액의 혜택인지 칸 위치로 알 수 있다.
+                            // 띄우지 않으면 혜택 칸의 라벨이 금액 칸 테두리에 붙는다.
+                            Spacer(Modifier.height(Spacing.xs))
+                            OutlinedTextField(
+                                value = benefitTexts[index],
+                                onValueChange = { input -> benefitTexts[index] = input.replace('\n', ' ').take(MaxBenefitLength) },
+                                label = { Text(if (performanceTexts.size == 1) "혜택 (선택)" else "${index + 1}단계 혜택 (선택)") },
+                                placeholder = { Text("예: 통신비 1만원 할인") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            // 다음 단계와 나눈다. 붙어 있으면 어느 혜택이 어느 금액 것인지 헷갈린다.
+                            if (!isLast) Spacer(Modifier.height(Spacing.m))
                         }
+                        // "30만원 이상 5%, 70만원 이상 10%"처럼 혜택이 단계로 나뉘는 카드용. 다섯 단계면 충분하다.
+                        if (performanceTexts.size < MaxPerformanceTiers) {
+                            TextButton(onClick = {
+                                performanceTexts.add("")
+                                benefitTexts.add("")
+                            }) {
+                                Icon(Icons.Rounded.Add, contentDescription = null)
+                                Spacer(Modifier.width(Spacing.xs))
+                                Text("단계 추가")
+                            }
+                        }
+                        ExclusionRow(
+                            summary = exclusionSummary(excluded, expenseCategories),
+                            onClick = { pickingExclusions = true },
+                        )
+                }
+                }
+
+                // 맞는 지출을 적으면 할인을 빼고 적는다. 카드에만 있다.
+                if (effectiveType.isCard) {
+                    Spacer(Modifier.height(Spacing.l))
+                    DialogLabel("자동 할인")
+                    discounts.forEachIndexed { index, rule ->
+                        DiscountRuleRow(
+                            summary = rule.describe(expenseCategories),
+                            onClick = { editingDiscount = index },
+                            onRemove = { discounts.removeAt(index) },
+                        )
                     }
-                    ExclusionRow(
-                        summary = exclusionSummary(excluded, expenseCategories),
-                        onClick = { pickingExclusions = true },
-                    )
+                    TextButton(onClick = { editingDiscount = -1 }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text("할인 추가")
+                    }
                 }
             }
         },
@@ -915,10 +965,11 @@ private fun AccountEditDialog(
                         name,
                         type,
                         colorArgb,
-                        initialBalanceText.toLongOrNull() ?: 0L,
-                        limitPeriod?.let { AccountLimit(limitText.toLongOrNull() ?: 0L, it) },
+                        if (hasNoOwnBalance) 0L else initialBalanceText.toLongOrNull() ?: 0L,
+                        // 한도는 쓰지 않는다. 시작 잔액이 곧 쓸 수 있는 돈이다. 고쳐 저장하면 예전 한도도 지운다.
+                        null,
                         parentId,
-                        performancePeriod?.let {
+                        performancePeriod?.takeIf { hasPerformance }?.let {
                             AccountPerformance.of(
                                 performanceAmounts, it, excluded, startDay = shownStartDay, benefits = benefitTexts.toList(),
                                 ownStartDay = ownStartDay,
@@ -927,12 +978,12 @@ private fun AccountEditDialog(
                         billingDay?.takeIf { effectiveType.isCredit }?.let { AccountBilling(it, statementStart ?: 1) },
                         linkedAccountId.takeIf { effectiveType == AccountType.CHECK_CARD },
                         paymentAccountId.takeIf { effectiveType.isCredit },
+                        if (effectiveType.isCard) discounts.toList() else emptyList(),
                     )
                 },
-                // 한도나 실적을 고르고 금액을 비워 두면 무엇을 셀지 정할 수 없다. 저장 전에 막는다.
+                // 실적을 고르고 금액을 비워 두면 무엇을 셀지 정할 수 없다. 저장 전에 막는다.
                 enabled = name.isNotBlank() && billingValid &&
-                    (limitPeriod == null || (limitText.toLongOrNull() ?: 0L) > 0L) &&
-                    (performancePeriod == null ||
+                    (performancePeriod == null || !hasPerformance ||
                         (performanceAmounts.all { it > 0L } && performanceAmounts.distinct().size == performanceAmounts.size &&
                             (performancePeriod != PeriodUnit.MONTH || startDay != null))),
             ) { Text("저장") }
@@ -941,6 +992,20 @@ private fun AccountEditDialog(
             TextButton(onClick = onDismiss) { Text("취소") }
         },
     )
+
+    editingDiscount?.let { index ->
+        DiscountRuleDialog(
+            initial = discounts.getOrNull(index),
+            categories = expenseCategories,
+            // 실적 조건은 실적을 세는 카드에서만 뜻이 있다.
+            canNeedPerformance = hasPerformance && performancePeriod != null,
+            onDismiss = { editingDiscount = null },
+            onConfirm = { rule ->
+                if (index in discounts.indices) discounts[index] = rule else discounts.add(rule)
+                editingDiscount = null
+            },
+        )
+    }
 
     if (pickingExclusions) {
         ExclusionPickerDialog(
@@ -952,6 +1017,179 @@ private fun AccountEditDialog(
                 pickingExclusions = false
             },
         )
+    }
+}
+
+/** 할인 규칙 한 줄. 누르면 고치고, X 로 뺀다. */
+@Composable
+private fun DiscountRuleRow(summary: String, onClick: () -> Unit, onRemove: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = "할인 고치기", onClick = onClick)
+            .padding(start = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(summary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, contentDescription = "할인 빼기") }
+    }
+}
+
+/** "카페/간식 10% · 월 5,000원까지" */
+private fun DiscountRule.describe(categories: List<CategoryNode>): String {
+    val what = when (val t = target) {
+        is DiscountTarget.Category ->
+            categories.flatMap { listOf(it.category) + it.children }.firstOrNull { it.id == t.id }?.name ?: "지운 카테고리"
+        is DiscountTarget.Merchant -> "'${t.text}'"
+    }
+    val how = if (kind == DiscountKind.PERCENT) "$value%" else value.formatWon()
+    return listOfNotNull(
+        "$what $how",
+        monthlyMax?.let { "월 ${it.formatWon()}까지" },
+        "실적 채우면".takeIf { needsPerformance },
+    ).joinToString(" · ")
+}
+
+/** 할인 규칙 하나 정하기: 무엇에(카테고리 또는 가게 이름), 얼마나(% 또는 원), 한 달 최대, 실적 조건. */
+@Composable
+private fun DiscountRuleDialog(
+    initial: DiscountRule?,
+    categories: List<CategoryNode>,
+    canNeedPerformance: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (DiscountRule) -> Unit,
+) {
+    var byCategory by remember { mutableStateOf(initial?.target !is DiscountTarget.Merchant) }
+    var categoryId by remember { mutableStateOf((initial?.target as? DiscountTarget.Category)?.id) }
+    var merchant by remember { mutableStateOf((initial?.target as? DiscountTarget.Merchant)?.text.orEmpty()) }
+    var kind by remember { mutableStateOf(initial?.kind ?: DiscountKind.PERCENT) }
+    var valueText by remember { mutableStateOf(initial?.value?.toString().orEmpty()) }
+    var maxText by remember { mutableStateOf(initial?.monthlyMax?.toString().orEmpty()) }
+    var needsPerformance by remember { mutableStateOf(initial?.needsPerformance ?: false) }
+    val value = valueText.toLongOrNull()?.takeIf { if (kind == DiscountKind.PERCENT) it in 1..100 else it > 0 }
+    val target = if (byCategory) categoryId?.let(DiscountTarget::Category) else merchant.trim().takeIf { it.isNotEmpty() }?.let(DiscountTarget::Merchant)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "할인 추가" else "할인 고치기") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    listOf(true to "카테고리", false to "가게 이름").forEachIndexed { index, (option, label) ->
+                        SegmentedButton(
+                            selected = byCategory == option,
+                            onClick = { byCategory = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        ) { Text(label) }
+                    }
+                }
+                Spacer(Modifier.height(Spacing.s))
+                if (byCategory) {
+                    CategoryDropdown(categories = categories, selectedId = categoryId, onSelect = { categoryId = it })
+                } else {
+                    OutlinedTextField(
+                        value = merchant,
+                        onValueChange = { merchant = it.replace('\n', ' ').replace('\t', ' ').take(MaxBenefitLength) },
+                        label = { Text("가게 이름") },
+                        placeholder = { Text("예: 스타벅스") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                Spacer(Modifier.height(Spacing.l))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    DiscountKind.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = kind == option,
+                            onClick = { kind = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, DiscountKind.entries.size),
+                        ) { Text(if (option == DiscountKind.PERCENT) "%" else "원") }
+                    }
+                }
+                Spacer(Modifier.height(Spacing.s))
+                OutlinedTextField(
+                    value = valueText,
+                    onValueChange = { input -> valueText = input.filter { it.isDigit() }.take(9) },
+                    label = { Text("할인") },
+                    suffix = { Text(if (kind == DiscountKind.PERCENT) "%" else "원") },
+                    isError = valueText.isNotEmpty() && value == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                OutlinedTextField(
+                    value = maxText,
+                    onValueChange = { input -> maxText = input.filter { it.isDigit() }.take(9) },
+                    label = { Text("한 달 최대 (선택)") },
+                    suffix = { Text("원") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (canNeedPerformance) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = needsPerformance, role = Role.Checkbox, onValueChange = { needsPerformance = it })
+                            .padding(vertical = Spacing.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = needsPerformance, onCheckedChange = null)
+                        Spacer(Modifier.width(Spacing.s))
+                        Text("지난 실적을 채웠을 때만", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(
+                        DiscountRule(
+                            target = requireNotNull(target),
+                            kind = kind,
+                            value = requireNotNull(value),
+                            monthlyMax = maxText.toLongOrNull()?.takeIf { it > 0 },
+                            needsPerformance = needsPerformance && canNeedPerformance,
+                        )
+                    )
+                },
+                enabled = target != null && value != null,
+            ) { Text("확인") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+/** 지출 카테고리 고르기. 소분류는 들여 쓴다. 대분류를 고르면 그 밑 소분류도 할인된다. */
+@Composable
+private fun CategoryDropdown(categories: List<CategoryNode>, selectedId: Long?, onSelect: (Long) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val all = categories.flatMap { listOf(it.category) + it.children }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = all.firstOrNull { it.id == selectedId }?.name ?: "카테고리 고르기",
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            categories.forEach { node ->
+                DropdownMenuItem(text = { Text(node.category.name) }, onClick = { expanded = false; onSelect(node.category.id) })
+                node.children.forEach { child ->
+                    DropdownMenuItem(
+                        text = { Text(child.name, modifier = Modifier.padding(start = Spacing.l)) },
+                        onClick = { expanded = false; onSelect(child.id) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1087,9 +1325,9 @@ private fun ExclusionCheckRow(
 }
 
 /** 한도 선택지. null 은 "없음"이다. */
-private val limitOptions: List<PeriodUnit?> = listOf(null, PeriodUnit.MONTH, PeriodUnit.YEAR)
+private val periodOptions: List<PeriodUnit?> = listOf(null, PeriodUnit.MONTH, PeriodUnit.YEAR)
 
-private fun PeriodUnit?.limitLabel(): String = when (this) {
+private fun PeriodUnit?.periodLabel(): String = when (this) {
     null -> "없음"
     PeriodUnit.MONTH -> "매월"
     PeriodUnit.YEAR -> "매년"

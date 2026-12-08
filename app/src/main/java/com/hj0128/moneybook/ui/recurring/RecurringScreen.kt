@@ -209,7 +209,8 @@ private fun RecurringRow(item: RecurringDetail, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "다음 ${item.nextDate.formatFull()}",
+                // 영업일 기준이면 주말·공휴일을 건너뛴, 실제로 들어갈 날이다.
+                text = "다음 ${item.nextPostingDate.formatFull()}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 maxLines = 1,

@@ -208,6 +208,70 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun 한도는_비우고_계좌의_실적도_비우고_카드_실적은_남긴다() {
+        helper.createDatabase(DB, 20).use { db ->
+            db.execSQL(
+                "INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order, limit_amount, limit_period, " +
+                    "performance_target, performance_period) VALUES (1, '통장', 'BANK', 0, 0, 0, 100, 'MONTH', 300000, 'MONTH')"
+            )
+            db.execSQL(
+                "INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order, limit_amount, limit_period, " +
+                    "performance_target, performance_period) VALUES (2, '카드', 'CARD', 0, 0, 1, 100, 'MONTH', 300000, 'MONTH')"
+            )
+            db.execSQL(
+                "INSERT INTO recurring (id, amount, type, account_id, repeat_unit, anchor_epoch_day, next_epoch_day, created_at) " +
+                    "VALUES (1, 1000, 'EXPENSE', 1, 'MONTH', 0, 0, 0)"
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 21, true, *ALL_MIGRATIONS).use { db ->
+            assertEquals(0L, db.longOf("SELECT COUNT(*) FROM accounts WHERE limit_amount IS NOT NULL"))
+            assertEquals(0L, db.longOf("SELECT COUNT(*) FROM accounts WHERE id = 1 AND performance_target IS NOT NULL"))
+            assertEquals(300000L, db.longOf("SELECT performance_target FROM accounts WHERE id = 2"))
+            assertEquals(0L, db.longOf("SELECT business_day FROM recurring WHERE id = 1"))
+        }
+    }
+
+    @Test
+    fun 기존_내역과_예산은_첫_가계부_것이_된다() {
+        helper.createDatabase(DB, 21).use { db ->
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) VALUES (1, '현금', 'CASH', 0, 0, 0)")
+            db.execSQL("INSERT INTO categories (id, name, type, color_argb, sort_order) VALUES (1, '식비', 'EXPENSE', 0, 0)")
+            db.execSQL(
+                "INSERT INTO transactions (id, amount, type, category_id, account_id, date_epoch_day, merchant, memo, created_at) " +
+                    "VALUES (1, 1000, 'EXPENSE', 1, 1, 0, '', '', 0)"
+            )
+            db.execSQL(
+                "INSERT INTO recurring (id, amount, type, account_id, repeat_unit, anchor_epoch_day, next_epoch_day, created_at) " +
+                    "VALUES (1, 1000, 'EXPENSE', 1, 'MONTH', 0, 0, 0)"
+            )
+            db.execSQL("INSERT INTO budgets (category_id, year_month, amount, period) VALUES (1, 202601, 500000, 'MONTH')")
+        }
+
+        helper.runMigrationsAndValidate(DB, 22, true, *ALL_MIGRATIONS).use { db ->
+            assertEquals(1L, db.longOf("SELECT book_id FROM transactions WHERE id = 1"))
+            assertEquals(1L, db.longOf("SELECT book_id FROM recurring WHERE id = 1"))
+            assertEquals(500000L, db.longOf("SELECT amount FROM budgets WHERE book_id = 1 AND category_id = 1"))
+        }
+    }
+
+    @Test
+    fun 예전_내역은_할인이_없다() {
+        helper.createDatabase(DB, 22).use { db ->
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) VALUES (1, '카드', 'CARD', 0, 0, 0)")
+            db.execSQL(
+                "INSERT INTO transactions (id, amount, type, account_id, date_epoch_day, merchant, memo, created_at) " +
+                    "VALUES (1, 1000, 'EXPENSE', 1, 0, '', '', 0)"
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 23, true, *ALL_MIGRATIONS).use { db ->
+            assertEquals(0L, db.longOf("SELECT discount FROM transactions WHERE id = 1"))
+            assertEquals(1L, db.longOf("SELECT COUNT(*) FROM accounts WHERE discount_rules IS NULL"))
+        }
+    }
+
     private fun SupportSQLiteDatabase.longOf(sql: String): Long =
         query(sql).use { it.moveToFirst(); it.getLong(0) }
 

@@ -113,7 +113,7 @@ fun BackupScreen(
                 BackupSection(
                     title = "백업",
                     description = if (book != null) {
-                        "'$book' 가계부 데이터 전체를 파일 하나로 저장합니다. 이 폰 밖에 옮겨 두세요."
+                        "모든 가계부를 파일 하나로 저장합니다. 이 폰 밖에 옮겨 두세요."
                     } else {
                         "앱 데이터 전체를 파일 하나로 저장합니다. 이 폰 밖에 옮겨 두세요."
                     },
@@ -122,16 +122,16 @@ fun BackupScreen(
                     statusIsWarning = lastBackupAt == null,
                 ) {
                     Button(
-                        onClick = { backupLauncher.launch("${filePrefix(book)}-백업-${LocalDate.now()}.db") },
+                        onClick = { backupLauncher.launch("가계부-백업-${LocalDate.now()}.db") },
                         enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (book != null) "$book 백업 파일 만들기" else "백업 파일 만들기") }
+                    ) { Text("백업 파일 만들기") }
                 }
 
                 BackupSection(
                     title = "복원",
                     description = if (book != null) {
-                        "'$book' 가계부의 데이터가 모두 백업 파일 내용으로 바뀝니다."
+                        "모든 가계부의 데이터가 백업 파일 내용으로 바뀝니다."
                     } else {
                         "지금 앱의 데이터가 모두 백업 파일 내용으로 바뀝니다."
                     },
@@ -145,7 +145,11 @@ fun BackupScreen(
 
                 BackupSection(
                     title = "엑셀로 내보내기",
-                    description = "모든 내역을 CSV 파일로 저장합니다. 보기용이라 복원에는 쓸 수 없습니다.",
+                    description = if (book != null) {
+                        "'$book' 내역을 CSV 파일로 저장합니다. 보기용이라 복원에는 쓸 수 없습니다."
+                    } else {
+                        "모든 내역을 CSV 파일로 저장합니다. 보기용이라 복원에는 쓸 수 없습니다."
+                    },
                 ) {
                     OutlinedButton(
                         onClick = { csvLauncher.launch("${filePrefix(book)}-${LocalDate.now()}.csv") },

@@ -28,6 +28,8 @@ data class RecurringDetail(
     val toAccountName: String?,
     @ColumnInfo(name = "excluded_from_performance")
     val excludedFromPerformance: Boolean = false,
+    @ColumnInfo(name = "business_day")
+    val businessDay: Boolean = false,
 ) {
     val nextDate: LocalDate get() = LocalDate.ofEpochDay(nextEpochDay)
 
@@ -62,4 +64,8 @@ data class RecurringDetail(
             listOfNotNull(categoryLabel, accountName).joinToString(" | ") +
                 if (excludedFromPerformance) " · 실적 제외" else ""
         }
+
+    /** 다음에 실제로 들어갈 날. 영업일 기준이면 주말·공휴일을 건너뛴 날이다. */
+    val nextPostingDate: LocalDate
+        get() = if (businessDay) BusinessDays.onOrAfter(nextDate) else nextDate
 }

@@ -23,6 +23,8 @@ import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
 import com.hj0128.moneybook.data.model.BudgetRow
 import com.hj0128.moneybook.data.model.BudgetSummary
+import com.hj0128.moneybook.data.model.CardDiscount
+import com.hj0128.moneybook.data.model.DiscountRule
 import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.CategoryTotal
 import com.hj0128.moneybook.data.model.LedgerPeriod
@@ -55,12 +57,14 @@ class LedgerRepository(
     private val accountDao: AccountDao,
     private val recurringDao: RecurringDao,
     private val budgetDao: BudgetDao,
+    /** 지금 보는 가계부. 내역·통계·예산·고정 지출은 이 가계부 것만, 자산 잔액은 모든 가계부를 합쳐 본다. */
+    val bookId: Long,
 ) {
 
     fun observeMonth(yearMonth: YearMonth): Flow<List<TransactionDetail>> {
         val start = yearMonth.atDay(1).toEpochDay()
         val end = yearMonth.atEndOfMonth().toEpochDay()
-        return transactionDao.observeBetween(start, end)
+        return transactionDao.observeBetween(bookId, start, end)
     }
 
     fun observeMonthSummary(yearMonth: YearMonth): Flow<MonthlySummary> =
@@ -70,7 +74,7 @@ class LedgerRepository(
     fun observeYear(year: Int): Flow<List<MonthTotal>> {
         val start = LocalDate.of(year, 1, 1).toEpochDay()
         val end = LocalDate.of(year, 12, 31).toEpochDay()
-        return transactionDao.observeMonthlyTotals(start, end)
+        return transactionDao.observeMonthlyTotals(bookId, start, end)
     }
 
     // 카테고리 집계는 월/년 어느 쪽이든 같은 쿼리를 쓴다. 기간 계산은 LedgerPeriod 가 맡는다.
@@ -79,33 +83,33 @@ class LedgerRepository(
         period: LedgerPeriod,
         type: TransactionType,
     ): Flow<List<CategoryTotal>> =
-        transactionDao.observeCategoryTotals(type, period.start.toEpochDay(), period.end.toEpochDay())
+        transactionDao.observeCategoryTotals(bookId, type, period.start.toEpochDay(), period.end.toEpochDay())
 
     /** 카테고리 상세: 한 카테고리의 그 기간 내역. */
     fun observeCategoryTransactions(
         period: LedgerPeriod,
         categoryId: Long,
     ): Flow<List<TransactionDetail>> =
-        transactionDao.observeByCategory(categoryId, period.start.toEpochDay(), period.end.toEpochDay())
+        transactionDao.observeByCategory(bookId, categoryId, period.start.toEpochDay(), period.end.toEpochDay())
 
     /** 카테고리 상세의 소분류별 소계. 소분류가 없으면 한 줄만 나온다. */
     fun observeChildTotals(
         period: LedgerPeriod,
         categoryId: Long,
     ): Flow<List<CategoryTotal>> =
-        transactionDao.observeChildTotals(categoryId, period.start.toEpochDay(), period.end.toEpochDay())
+        transactionDao.observeChildTotals(bookId, categoryId, period.start.toEpochDay(), period.end.toEpochDay())
 
     fun observeUncategorizedTotal(
         period: LedgerPeriod,
         type: TransactionType,
     ): Flow<UncategorizedTotal> =
-        transactionDao.observeUncategorizedTotal(type, period.start.toEpochDay(), period.end.toEpochDay())
+        transactionDao.observeUncategorizedTotal(bookId, type, period.start.toEpochDay(), period.end.toEpochDay())
 
     fun observeUncategorized(
         period: LedgerPeriod,
         type: TransactionType,
     ): Flow<List<TransactionDetail>> =
-        transactionDao.observeUncategorized(type, period.start.toEpochDay(), period.end.toEpochDay())
+        transactionDao.observeUncategorized(bookId, type, period.start.toEpochDay(), period.end.toEpochDay())
 
     /** 고른 내역을 한 카테고리로 옮긴다. */
     suspend fun assignCategory(transactionIds: List<Long>, categoryId: Long) {
@@ -176,7 +180,7 @@ class LedgerRepository(
         period: LedgerPeriod,
         type: TransactionType,
     ): Flow<List<CategoryTotal>> =
-        transactionDao.observeAccountTotals(type, period.start.toEpochDay(), period.end.toEpochDay())
+        transactionDao.observeAccountTotals(bookId, type, period.start.toEpochDay(), period.end.toEpochDay())
 
     /**
      * 카드 결제 한 번의 명세. 결제 금액은 이번 이용 기간 사용분에 지난 결제에서 덜 낸 돈을 더하고,
@@ -235,22 +239,66 @@ class LedgerRepository(
         }
     }
 
-    /** 자산 상세: 그 자산으로 들고 난 모든 내역. */
-    fun observeAccountEntries(accountId: Long, period: LedgerPeriod): Flow<List<AccountEntry>> =
-        transactionDao.observeForAccount(accountId, period.start.toEpochDay(), period.end.toEpochDay())
+    /**
+     * [account] 로 [amount] 를 낼 때 받을 자동 할인. 맞는 규칙이 없으면 0.
+     * 규칙별 한 달 한도는 그 달(달력 기준)에 이 카드로 받은 할인으로 센다. 고치는 내역([editingId])은 빼고 센다.
+     * 실적 조건이 붙은 규칙은 지난 주기 실적을 채웠을 때만 쓴다. 실적 목표가 없는 카드면 조건을 보지 않는다.
+     */
+    suspend fun cardDiscount(
+        account: AccountBalance,
+        categoryId: Long?,
+        merchant: String,
+        date: LocalDate,
+        amount: Long,
+        editingId: Long?,
+    ): Long {
+        val rules = account.discounts
+        if (rules.isEmpty() || amount <= 0) return 0L
+        val parent = categoryId?.let { categoryDao.findById(it)?.parentId }
+        val month = YearMonth.from(date)
+        val given = transactionDao.givenDiscounts(
+            account.id, month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay(), editingId ?: -1L,
+        )
+        val performanceMet = !account.hasPerformance || account.performancePrevAchieved
+        return CardDiscount.compute(rules, categoryId, parent, merchant.trim(), amount, performanceMet, given)
+    }
+
+    /** 자산 상세: 그 자산으로 들고 난 모든 내역. [onlyThisBook] 이면 지금 가계부에 적은 것만. */
+    fun observeAccountEntries(accountId: Long, period: LedgerPeriod, onlyThisBook: Boolean): Flow<List<AccountEntry>> =
+        transactionDao.observeForAccount(
+            bookId.takeIf { onlyThisBook }, accountId, period.start.toEpochDay(), period.end.toEpochDay(),
+        )
+
+    /**
+     * 자산 탭을 "이 가계부"로 볼 때 보여 줄 자산. 이 가계부 내역이나 고정 지출에 나온 자산과,
+     * 아직 어디에도 안 쓴 자산(방금 만든 것이 안 보이면 안 된다)이다.
+     * 체크카드를 썼으면 돈이 실제로 빠지는 연결 계좌도, 하위 자산을 썼으면 그 상위도 함께 보여 준다.
+     */
+    fun observeAccountIdsInBook(): Flow<Set<Long>> =
+        combine(accountDao.observeIdsUsedIn(bookId), accountDao.observeAll()) { used, all ->
+            val byId = all.associateBy { it.id }
+            buildSet {
+                addAll(used)
+                used.forEach { id ->
+                    byId[id]?.linkedAccountId?.let(::add)
+                    byId[id]?.parentId?.let(::add)
+                }
+            }
+        }
 
     fun observeAccountTransactions(
         period: LedgerPeriod,
         accountId: Long,
         type: TransactionType,
     ): Flow<List<TransactionDetail>> =
-        transactionDao.observeByAccount(accountId, type, period.start.toEpochDay(), period.end.toEpochDay())
+        transactionDao.observeByAccount(bookId, accountId, type, period.start.toEpochDay(), period.end.toEpochDay())
 
     fun observeAccountCategoryTotals(
         period: LedgerPeriod,
         accountId: Long,
         type: TransactionType,
     ): Flow<List<CategoryTotal>> = transactionDao.observeAccountCategoryTotals(
+        bookId,
         accountId, type, period.start.toEpochDay(), period.end.toEpochDay(),
     )
 
@@ -260,6 +308,7 @@ class LedgerRepository(
         accountId: Long,
         type: TransactionType,
     ): Flow<List<CategoryTotal>> = transactionDao.observeAccountChildTotals(
+        bookId,
         accountId, type, period.start.toEpochDay(), period.end.toEpochDay(),
     )
 
@@ -339,7 +388,7 @@ class LedgerRepository(
             LedgerPeriod.Range(LocalDate.of(month.year, 1, 1), month.atEndOfMonth()),
             TransactionType.EXPENSE,
         ),
-        budgetDao.observeAll().map { it.budgetsFor(month) },
+        budgetDao.observeAll(bookId).map { it.budgetsFor(month) },
     ) { categories, monthTotals, yearTotals, budgets ->
         val monthSpent = monthTotals.associate { it.categoryId to it.total }
         val yearSpent = yearTotals.associate { it.categoryId to it.total }
@@ -361,8 +410,8 @@ class LedgerRepository(
      * 한 달이면 매월 예산만, 한 해면 매년 예산과 매월 예산을 더한 것이다. 직접 고른 기간은 견줄 예산이 없다.
      */
     fun observeBudgetAmounts(period: LedgerPeriod): Flow<Map<Long, Long>> = when (period) {
-        is LedgerPeriod.Month -> budgetDao.observeAll().map { it.amountsFor(period.yearMonth) }
-        is LedgerPeriod.Year -> budgetDao.observeAll().map { it.amountsFor(period.year) }
+        is LedgerPeriod.Month -> budgetDao.observeAll(bookId).map { it.amountsFor(period.yearMonth) }
+        is LedgerPeriod.Year -> budgetDao.observeAll(bookId).map { it.amountsFor(period.year) }
         is LedgerPeriod.Range -> flowOf(emptyMap())
     }
 
@@ -374,13 +423,13 @@ class LedgerRepository(
      * 직접 고른 기간은 견줄 예산이 없다.
      */
     fun observeBudgetTotal(period: LedgerPeriod): Flow<Long?> = when (period) {
-        is LedgerPeriod.Month -> budgetDao.observeAll().map { all ->
+        is LedgerPeriod.Month -> budgetDao.observeAll(bookId).map { all ->
             val budgets = all.budgetsFor(period.yearMonth).values
             val monthly = budgets.filter { it.period == PeriodUnit.MONTH }.sumOf { it.amount }
             val yearlyShare = budgets.filter { it.period == PeriodUnit.YEAR }.sumOf { it.amount } / 12
             (monthly + yearlyShare).takeIf { it > 0L }
         }
-        is LedgerPeriod.Year -> budgetDao.observeAll().map { it.amountsFor(period.year).values.sum().takeIf { s -> s > 0L } }
+        is LedgerPeriod.Year -> budgetDao.observeAll(bookId).map { it.amountsFor(period.year).values.sum().takeIf { s -> s > 0L } }
         is LedgerPeriod.Range -> flowOf(null)
     }
 
@@ -390,7 +439,7 @@ class LedgerRepository(
      * 그 뒤 달 중 따로 정하지 않은 달은 이 금액을 이어받는다. 이미 따로 정한 달은 그대로다.
      */
     suspend fun setCategoryBudget(categoryId: Long, month: YearMonth, amount: Long?, period: PeriodUnit) {
-        budgetDao.upsert(BudgetEntity(categoryId, month.toKey(), amount?.takeIf { it > 0L }, period))
+        budgetDao.upsert(BudgetEntity(categoryId, month.toKey(), amount?.takeIf { it > 0L }, period, bookId))
     }
 
     /**
@@ -414,8 +463,10 @@ class LedgerRepository(
         memo: String,
         nowMillis: Long,
         excludedFromPerformance: Boolean = false,
+        discount: Long = 0L,
     ): Long {
-        require(amount > 0) { "금액은 0보다 커야 합니다." }
+        // 할인으로 다 깎였으면 0원일 수 있다.
+        require(amount > 0 || (amount == 0L && discount > 0)) { "금액은 0보다 커야 합니다." }
         if (type == TransactionType.TRANSFER) {
             requireNotNull(toAccountId) { "이체는 입금 자산이 필요합니다." }
             require(toAccountId != accountId) { "출금 자산과 입금 자산이 같습니다." }
@@ -434,6 +485,8 @@ class LedgerRepository(
                 createdAt = nowMillis,
                 // 실적은 쓴 돈의 이야기라 지출만 뺄 수 있다.
                 excludedFromPerformance = excludedFromPerformance && type.affectsPerformance,
+                bookId = bookId,
+                discount = if (type == TransactionType.EXPENSE) discount else 0L,
             )
         )
     }
@@ -457,8 +510,11 @@ class LedgerRepository(
         merchant: String,
         memo: String,
         excludedFromPerformance: Boolean = false,
+        discount: Long = 0L,
     ): Result<Unit> {
-        if (amount <= 0) return Result.failure(IllegalArgumentException("금액은 0보다 커야 합니다."))
+        if (amount < 0 || (amount == 0L && discount <= 0)) {
+            return Result.failure(IllegalArgumentException("금액은 0보다 커야 합니다."))
+        }
         if (type == TransactionType.TRANSFER) {
             if (toAccountId == null) {
                 return Result.failure(IllegalArgumentException("이체는 입금 자산이 필요합니다."))
@@ -481,6 +537,7 @@ class LedgerRepository(
                 merchant = merchant.trim(),
                 memo = memo.trim(),
                 excludedFromPerformance = excludedFromPerformance && type.affectsPerformance,
+                discount = if (type == TransactionType.EXPENSE) discount else 0L,
             )
         )
         return Result.success(Unit)
@@ -517,7 +574,7 @@ class LedgerRepository(
         if (type == TransactionType.TRANSFER) {
             return Result.failure(IllegalArgumentException("이체는 나눌 수 없습니다."))
         }
-        if (parts.any { it.amount <= 0 }) {
+        if (parts.any { it.amount < 0 || (it.amount == 0L && it.discount <= 0) }) {
             return Result.failure(IllegalArgumentException("나눈 금액은 모두 0보다 커야 합니다."))
         }
         // 고치는 중이면 처음 넣은 시각을 지킨다. 바꿀 때마다 같은 날 안에서 맨 위로 올라가면 어색하다.
@@ -537,6 +594,9 @@ class LedgerRepository(
                 recurringId = original?.recurringId,
                 // 줄마다 따로 뺀다. 줄마다 카드가 다를 수 있고, 같은 카드여도 상품권 줄만 빼고 싶을 때가 있다.
                 excludedFromPerformance = part.excludedFromPerformance && type.affectsPerformance,
+                // 고치는 내역은 원래 가계부에 남는다.
+                bookId = original?.bookId ?: bookId,
+                discount = if (type == TransactionType.EXPENSE) part.discount else 0L,
             )
         }
         transactionDao.replacePayment(replacingId, rows)
@@ -544,11 +604,11 @@ class LedgerRepository(
     }
 
     /** 검색 대상 전체. 걸러내기는 검색 화면이 한다. */
-    fun observeSearchCandidates(): Flow<List<SearchCandidate>> = transactionDao.observeSearchCandidates()
+    fun observeSearchCandidates(): Flow<List<SearchCandidate>> = transactionDao.observeSearchCandidates(bookId)
 
     // ---- 고정 지출 ----
 
-    fun observeRecurring(): Flow<List<RecurringDetail>> = recurringDao.observeAll()
+    fun observeRecurring(): Flow<List<RecurringDetail>> = recurringDao.observeAll(bookId)
 
     suspend fun findRecurring(id: Long): RecurringEntity? = recurringDao.findById(id)
 
@@ -580,6 +640,7 @@ class LedgerRepository(
         merchant: String,
         memo: String,
         excludedFromPerformance: Boolean = false,
+        businessDay: Boolean = false,
     ): Result<Unit> {
         if (amount <= 0) return Result.failure(IllegalArgumentException("금액은 0보다 커야 합니다."))
         val transfer = type == TransactionType.TRANSFER
@@ -598,6 +659,7 @@ class LedgerRepository(
             )
         }
         val now = System.currentTimeMillis()
+        val existing = id?.let { recurringDao.findById(it) }
         val rule = RecurringEntity(
             id = id ?: 0L,
             amount = amount,
@@ -610,8 +672,10 @@ class LedgerRepository(
             repeatUnit = repeatUnit,
             anchorEpochDay = anchor.toEpochDay(),
             nextEpochDay = firstDate.toEpochDay(),
-            createdAt = id?.let { recurringDao.findById(it)?.createdAt } ?: now,
+            createdAt = existing?.createdAt ?: now,
             excludedFromPerformance = excludedFromPerformance && type.affectsPerformance,
+            businessDay = businessDay,
+            bookId = existing?.bookId ?: bookId,
         )
         if (id == null) recurringDao.insert(rule) else recurringDao.update(rule)
         applyRecurring()
@@ -639,6 +703,7 @@ class LedgerRepository(
         billing: AccountBilling? = null,
         linkedAccountId: Long? = null,
         paymentAccountId: Long? = null,
+        discounts: List<DiscountRule> = emptyList(),
     ): Result<Long> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
@@ -672,6 +737,8 @@ class LedgerRepository(
                 statementStartDay = billing?.storedStartDay?.takeIf { newType.isCredit },
                 linkedAccountId = linkedAccountId?.takeIf { newType == AccountType.CHECK_CARD },
                 paymentAccountId = paymentAccountId?.takeIf { newType.isCredit },
+                // 할인은 카드에만 붙는다.
+                discountRules = DiscountRule.encode(discounts).takeIf { newType.isCard },
             )
         )
         accountDao.replaceExclusions(id, performance?.excludedCategoryIds.orEmpty())
@@ -695,6 +762,7 @@ class LedgerRepository(
         billing: AccountBilling? = null,
         linkedAccountId: Long? = null,
         paymentAccountId: Long? = null,
+        discounts: List<DiscountRule> = emptyList(),
     ): Result<Unit> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
@@ -729,6 +797,7 @@ class LedgerRepository(
                 statementStartDay = billing?.storedStartDay?.takeIf { newType.isCredit },
                 linkedAccountId = linkedAccountId?.takeIf { newType == AccountType.CHECK_CARD },
                 paymentAccountId = paymentAccountId?.takeIf { newType.isCredit },
+                discountRules = DiscountRule.encode(discounts).takeIf { newType.isCard },
                 // 다른 상위로 옮기면 그 목록의 맨 끝에 넣는다. 예전 번호는 옮겨 간 곳에서 뜻이 없다.
                 sortOrder = if (parentId == current.parentId) current.sortOrder else accountDao.nextSortOrder(parentId),
             )
@@ -915,6 +984,8 @@ data class PaymentPart(
     val accountId: Long,
     val memo: String = "",
     val excludedFromPerformance: Boolean = false,
+    /** 카드 자동 할인. [amount] 는 이미 뺀 금액이다. */
+    val discount: Long = 0L,
 )
 
 /**

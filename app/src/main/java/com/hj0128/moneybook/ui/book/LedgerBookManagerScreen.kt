@@ -204,8 +204,8 @@ private fun DeleteBookDialog(target: BookDeleteTarget, onConfirm: () -> Unit, on
 
         is BookDeleteTarget.Other -> ConfirmDialog(
             title = "'${target.book.name}' 가계부를 지울까요?",
-            text = "내역 ${target.transactionCount.toLong().formatAmount()}건과 카테고리·자산·예산·고정 지출이 " +
-                "모두 지워집니다. 되돌릴 수 없습니다.",
+            text = "내역 ${target.transactionCount.toLong().formatAmount()}건과 예산·고정 지출이 지워집니다. " +
+                "자산과 카테고리는 남습니다. 되돌릴 수 없습니다.",
             confirmLabel = "삭제",
             destructive = true,
             onConfirm = onConfirm,

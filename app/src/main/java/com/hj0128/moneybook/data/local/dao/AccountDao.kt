@@ -72,6 +72,7 @@ interface AccountDao {
                l.name AS linked_account_name,
                a.payment_account_id AS payment_account_id,
                a.performance_own_start AS performance_own_start,
+               a.discount_rules AS discount_rules,
                -- 이번 달에 이 자산으로 쓴 돈(환불 뺀 값). 결제일을 안 적은 신용카드는 이것을 보여준다.
                IFNULL((
                    SELECT SUM(CASE t.type WHEN 'INCOME' THEN -t.amount ELSE t.amount END)
@@ -193,6 +194,22 @@ interface AccountDao {
         clearExclusions(accountId)
         insertExclusions(categoryIds.map { PerformanceExclusionEntity(accountId, it) })
     }
+
+    /**
+     * 그 가계부에서 쓴 자산과, 어느 가계부에서도 안 쓴 자산. 자산 탭을 가계부별로 볼 때 고른다.
+     */
+    @Query(
+        """
+        SELECT account_id FROM transactions WHERE book_id = :bookId
+        UNION SELECT to_account_id FROM transactions WHERE book_id = :bookId AND to_account_id IS NOT NULL
+        UNION SELECT account_id FROM recurring WHERE book_id = :bookId
+        UNION SELECT to_account_id FROM recurring WHERE book_id = :bookId AND to_account_id IS NOT NULL
+        UNION SELECT a.id FROM accounts AS a
+              WHERE NOT EXISTS (SELECT 1 FROM transactions AS t WHERE t.account_id = a.id OR t.to_account_id = a.id)
+                AND NOT EXISTS (SELECT 1 FROM recurring AS r WHERE r.account_id = a.id OR r.to_account_id = a.id)
+        """
+    )
+    fun observeIdsUsedIn(bookId: Long): Flow<List<Long>>
 
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun findById(id: Long): AccountEntity?

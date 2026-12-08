@@ -61,6 +61,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -284,6 +285,10 @@ fun EntryScreen(
                             onOpen = dismissInputs,
                             onSelect = viewModel::setRepeatUnit,
                         )
+                        // 반복을 고른 뒤에만. 은행 자동이체·월급처럼 주말이면 밀리는 것을 그대로 적는다.
+                        if (state.repeatUnit != null) {
+                            BusinessDayRow(checked = state.businessDay, onCheckedChange = viewModel::setBusinessDay)
+                        }
                     }
 
                     if (state.isTransfer) {
@@ -308,7 +313,7 @@ fun EntryScreen(
                         PickerRow(
                             label = state.type.accountLabel,
                             value = state.selectedAccountName,
-                            divider = state.showsPerformanceToggle,
+                            divider = state.showsPerformanceToggle || state.showsDiscount,
                             onClick = {
                                 dismissInputs()
                                 sheet = EntrySheet.Account(
@@ -317,6 +322,14 @@ fun EntryScreen(
                                 )
                             },
                         )
+                        if (state.showsDiscount) {
+                            DiscountRow(
+                                discount = state.discount,
+                                checked = state.applyDiscount,
+                                divider = state.showsPerformanceToggle,
+                                onCheckedChange = viewModel::setApplyDiscount,
+                            )
+                        }
                         if (state.showsPerformanceToggle) {
                             if (state.type == TransactionType.INCOME) {
                                 // 수입은 거꾸로 묻는다. "환불"이 켜져 있으면 실적에서 뺀다.
@@ -394,6 +407,7 @@ fun EntryScreen(
                     onZeros = viewModel::appendZeros,
                     onBackspace = viewModel::deleteLastDigit,
                     onClear = viewModel::clearAmount,
+                    onClose = viewModel::hideKeypad,
                 )
             }
             SaveBar(onSave = viewModel::save, enabled = state.canSave)
@@ -637,6 +651,46 @@ private fun PerformanceExcludeRow(checked: Boolean, onCheckedChange: (Boolean) -
         Text("실적에서 빼기", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = null)
     }
+}
+
+/** 고른 카드의 자동 할인. 켜 두면 할인을 뺀 금액으로 적는다. */
+@Composable
+private fun DiscountRow(discount: Long, checked: Boolean, divider: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = Spacing.l)
+            .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("카드 할인", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            text = "-${discount.formatWon()}",
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = Spacing.m),
+        )
+        Switch(checked = checked, onCheckedChange = null)
+    }
+    if (divider) RowDivider()
+}
+
+/** 고정 지출 날짜가 주말·공휴일이면 다음 영업일에 넣기. "5일이 토요일이면 7일(월)". */
+@Composable
+private fun BusinessDayRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = Spacing.l)
+            .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("주말·공휴일이면 다음 영업일", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+    RowDivider()
 }
 
 /**
@@ -1603,6 +1657,7 @@ private fun Keypad(
     onZeros: (Int) -> Unit,
     onBackspace: () -> Unit,
     onClear: () -> Unit,
+    onClose: () -> Unit,
 ) {
     Surface(tonalElevation = 2.dp) {
         Column(modifier = Modifier.padding(Spacing.s)) {
@@ -1624,6 +1679,28 @@ private fun Keypad(
                     modifier = Modifier.weight(1f),
                     onLongClick = onClear,
                     onClick = onBackspace,
+                )
+            }
+            // 접기는 엄지가 닿는 맨 아래에 둔다. 키 한 줄보다 낮게 해서 숫자 키와 헷갈리지 않게 한다.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Spacing.xs)
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(onClickLabel = "키패드 닫기", onClick = onClose)
+                    .padding(vertical = Spacing.s),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "닫기",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

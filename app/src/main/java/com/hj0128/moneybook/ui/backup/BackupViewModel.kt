@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hj0128.moneybook.appContainer
 import com.hj0128.moneybook.data.backup.BackupInfo
 import com.hj0128.moneybook.data.backup.BackupManager
+import com.hj0128.moneybook.data.book.LedgerBook
 import com.hj0128.moneybook.data.prefs.SettingsRepository
 import com.hj0128.moneybook.util.formatAmount
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,7 +108,8 @@ class BackupViewModel(
                 BackupViewModel(
                     backupManager = container.backupManager,
                     settings = container.settingsRepository,
-                    bookId = container.currentBookId,
+                    // 백업은 앱 전체라 마지막 백업 날짜도 하나다. 예전 첫 가계부 자리를 그대로 쓴다.
+                    bookId = LedgerBook.FIRST_ID,
                 )
             }
         }

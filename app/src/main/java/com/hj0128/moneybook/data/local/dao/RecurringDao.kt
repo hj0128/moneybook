@@ -30,16 +30,18 @@ interface RecurringDao {
                c.color_argb AS category_color,
                a.name AS account_name,
                ta.name AS to_account_name,
-               r.excluded_from_performance AS excluded_from_performance
+               r.excluded_from_performance AS excluded_from_performance,
+               r.business_day AS business_day
         FROM recurring AS r
         LEFT JOIN categories AS c ON c.id = r.category_id
         LEFT JOIN categories AS p ON p.id = c.parent_id
         LEFT JOIN accounts AS a ON a.id = r.account_id
         LEFT JOIN accounts AS ta ON ta.id = r.to_account_id
+        WHERE r.book_id = :bookId
         ORDER BY r.created_at ASC, r.id ASC
         """
     )
-    fun observeAll(): Flow<List<RecurringDetail>>
+    fun observeAll(bookId: Long): Flow<List<RecurringDetail>>
 
     @Query("SELECT * FROM recurring WHERE id = :id")
     suspend fun findById(id: Long): RecurringEntity?
@@ -53,6 +55,9 @@ interface RecurringDao {
     /** 그만두기. 이미 넣은 내역은 남는다(recurring_id 만 비워진다). */
     @Query("DELETE FROM recurring WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM recurring WHERE book_id = :bookId")
+    suspend fun deleteBook(bookId: Long)
 
     /** 이 고정 지출이 마지막으로 넣은 내역의 날짜. 아직 없으면 null. */
     @Query("SELECT MAX(date_epoch_day) FROM transactions WHERE recurring_id = :id")
@@ -69,6 +74,7 @@ interface RecurringDao {
 
     /**
      * 차례가 온 고정 지출을 내역으로 넣는다. 돌려주는 값은 넣은 줄 수.
+     * 모든 가계부 것을 한꺼번에 넣는다. 안 보는 가계부의 월세도 통장에서는 제날 나간다.
      *
      * 넣기와 다음 날 옮기기를 한 트랜잭션으로 묶는다. 둘 사이에 앱이 죽으면 다음에 열 때
      * 같은 달이 또 들어간다. 화면이 두 번 켜져 동시에 불려도 트랜잭션이 차례로 돌아 겹치지 않는다.
@@ -78,8 +84,9 @@ interface RecurringDao {
         var count = 0
         for (rule in findDue(today.toEpochDay())) {
             var date = rule.nextDate
-            while (!date.isAfter(today)) {
-                insertTransaction(rule.toTransaction(date, nowMillis))
+            // 영업일 기준이면 5일(토)짜리는 7일(월)이 되어야 들어간다. 그 전까지는 다음 차례로 남는다.
+            while (!rule.postingDate(date).isAfter(today)) {
+                insertTransaction(rule.toTransaction(rule.postingDate(date), nowMillis))
                 count++
                 date = rule.occurrenceAfter(date)
             }

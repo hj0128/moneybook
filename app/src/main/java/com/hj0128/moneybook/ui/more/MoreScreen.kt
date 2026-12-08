@@ -23,6 +23,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.hj0128.moneybook.ui.lock.canUseBiometric
+import com.hj0128.moneybook.ui.lock.PinSetupDialog
+import com.hj0128.moneybook.data.prefs.AppLockRepository
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.twotone.Password
+import androidx.compose.material.icons.twotone.Fingerprint
+import androidx.compose.material.icons.twotone.Lock
+import com.hj0128.moneybook.ui.book.currentBookIfMany
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,7 +60,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class MoreViewModel(private val settings: SettingsRepository) : ViewModel() {
+class MoreViewModel(
+    private val settings: SettingsRepository,
+    val lock: AppLockRepository,
+) : ViewModel() {
+
+    val lockEnabled: StateFlow<Boolean> = lock.enabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val biometric: StateFlow<Boolean> = lock.biometric
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setPin(pin: String) {
+        viewModelScope.launch { lock.setPin(pin) }
+    }
+
+    fun disableLock() {
+        viewModelScope.launch { lock.disable() }
+    }
+
+    fun setBiometric(on: Boolean) {
+        viewModelScope.launch { lock.setBiometric(on) }
+    }
 
     val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -60,7 +92,7 @@ class MoreViewModel(private val settings: SettingsRepository) : ViewModel() {
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { MoreViewModel(appContainer().settingsRepository) }
+            initializer { MoreViewModel(appContainer().settingsRepository, appContainer().appLock) }
         }
     }
 }
@@ -93,7 +125,61 @@ fun MoreScreen(
         showDynamicColor = supportsDynamicColor(),
         onDynamicColorChange = viewModel::setDynamicColor,
         modifier = modifier,
+        lockSection = { AppLockSection(viewModel) },
     )
+}
+
+/** 비밀번호 창이 무엇을 하러 열렸는지. */
+private enum class PinFlow { NEW, DISABLE, CHANGE_VERIFY, CHANGE_NEW }
+
+/**
+ * 앱 잠금 켜고 끄기. 켜면 4자리 비밀번호를 두 번 적어 정한다.
+ * 끄거나 바꿀 때는 지금 비밀번호를 먼저 묻는다. 폰을 잠깐 빌려 간 사람이 잠금을 끄지 못하게.
+ */
+@Composable
+private fun AppLockSection(viewModel: MoreViewModel) {
+    val enabled by viewModel.lockEnabled.collectAsStateWithLifecycle()
+    val biometric by viewModel.biometric.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var flow by remember { mutableStateOf<PinFlow?>(null) }
+
+    SectionLabel("보안")
+    ListItem(
+        leadingContent = { IconBadge(Icons.TwoTone.Lock, BadgeColors.blue) },
+        headlineContent = { Text("앱 잠금") },
+        trailingContent = { Switch(checked = enabled, onCheckedChange = null) },
+        modifier = Modifier.toggleable(
+            value = enabled,
+            role = Role.Switch,
+            onValueChange = { on -> flow = if (on) PinFlow.NEW else PinFlow.DISABLE },
+        ),
+    )
+    if (enabled) {
+        if (context.canUseBiometric()) {
+            ListItem(
+                leadingContent = { IconBadge(Icons.TwoTone.Fingerprint, BadgeColors.teal) },
+                headlineContent = { Text("지문으로 풀기") },
+                trailingContent = { Switch(checked = biometric, onCheckedChange = null) },
+                modifier = Modifier.toggleable(value = biometric, role = Role.Switch, onValueChange = viewModel::setBiometric),
+            )
+        }
+        MenuRow(Icons.TwoTone.Password, BadgeColors.indigo, "비밀번호 바꾸기") { flow = PinFlow.CHANGE_VERIFY }
+    }
+
+    flow?.let { current ->
+        PinSetupDialog(
+            verifyCurrent = current == PinFlow.DISABLE || current == PinFlow.CHANGE_VERIFY,
+            check = viewModel.lock::matches,
+            onDone = { pin ->
+                flow = when (current) {
+                    PinFlow.NEW, PinFlow.CHANGE_NEW -> { viewModel.setPin(pin); null }
+                    PinFlow.DISABLE -> { viewModel.disableLock(); null }
+                    PinFlow.CHANGE_VERIFY -> PinFlow.CHANGE_NEW
+                }
+            },
+            onDismiss = { flow = null },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,10 +194,11 @@ private fun MoreContent(
     showDynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    lockSection: @Composable () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { MbTopAppBar(title = "더보기", onBack = null) },
+        topBar = { MbTopAppBar(title = "더보기", onBack = null, book = currentBookIfMany()) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -127,6 +214,8 @@ private fun MoreContent(
 
             SectionLabel("데이터")
             MenuRow(Icons.TwoTone.CloudUpload, BadgeColors.indigo, "백업 / 내보내기", onOpenBackup)
+
+            lockSection()
 
             if (showDynamicColor) {
                 SectionLabel("화면")

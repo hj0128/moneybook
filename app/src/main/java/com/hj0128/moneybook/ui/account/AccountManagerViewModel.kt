@@ -10,13 +10,20 @@ import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
 import com.hj0128.moneybook.data.model.CategoryNode
+import com.hj0128.moneybook.data.model.DiscountRule
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.data.repository.AccountBilling
 import com.hj0128.moneybook.data.repository.DuePayment
 import com.hj0128.moneybook.data.repository.AccountLimit
 import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.data.repository.LedgerRepository
+import com.hj0128.moneybook.data.prefs.SettingsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,16 +69,49 @@ data class AccountDeleteTarget(
         get() = !isLast && (!needsReassign || selectedTargetId != null)
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AccountManagerViewModel(
     private val repository: LedgerRepository,
+    private val settings: SettingsRepository,
+    hasManyBooks: Flow<Boolean>,
 ) : ViewModel() {
 
+    /** 모든 자산. 수정·삭제·순서 바꾸기는 늘 이것으로 한다. */
     val nodes: StateFlow<List<AccountNode>> =
         repository.observeAccountTree().stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    /** 가계부가 여러 권이고 "이 가계부"로 골랐으면 true. 한 권이면 고를 것이 없어 늘 전체다. */
+    val thisBookOnly: StateFlow<Boolean> =
+        combine(settings.assetsThisBookOnly, hasManyBooks) { on, many -> on && many }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** 목록에 보일 자산. "이 가계부"면 이 가계부에서 쓴 자산과 아직 아무 데서도 안 쓴 자산만. */
+    val shownNodes: StateFlow<List<AccountNode>> =
+        combine(nodes, thisBookOnly.flatMapLatest { if (it) repository.observeAccountIdsInBook() else flowOf(null) }) { all, ids ->
+            if (ids == null) {
+                all
+            } else {
+                all.mapNotNull { node ->
+                    val children = node.children.filter { it.id in ids }
+                    if (node.account.id in ids || children.isNotEmpty()) node.copy(children = children) else null
+                }
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    fun setThisBookOnly(on: Boolean) {
+        viewModelScope.launch { settings.setAssetsThisBookOnly(on) }
+    }
 
     /** 실적에서 뺄 카테고리를 고를 때 보여 줄 지출 카테고리. 실적은 쓴 돈만 세니 수입 카테고리는 없다. */
     val expenseCategories: StateFlow<List<CategoryNode>> =
@@ -167,6 +207,7 @@ class AccountManagerViewModel(
         billing: AccountBilling?,
         linkedAccountId: Long?,
         paymentAccountId: Long?,
+        discounts: List<DiscountRule>,
     ) {
         val target = _editTarget.value ?: return
         viewModelScope.launch {
@@ -175,11 +216,12 @@ class AccountManagerViewModel(
                     name, type, colorArgb, initialBalance, limit, parentId = null, performance = performance, billing = billing,
                     linkedAccountId = linkedAccountId,
                     paymentAccountId = paymentAccountId,
+                    discounts = discounts,
                 ).map { }
 
                 is AccountEditTarget.Edit -> repository.updateAccount(
                     target.account.id, name, type, colorArgb, initialBalance, limit, parentId, performance, billing, linkedAccountId,
-                    paymentAccountId,
+                    paymentAccountId, discounts,
                 )
             }
             result
@@ -246,7 +288,12 @@ class AccountManagerViewModel(
     companion object {
         fun factory(): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                AccountManagerViewModel(repository = appContainer().ledgerRepository)
+                val container = appContainer()
+                AccountManagerViewModel(
+                    repository = container.ledgerRepository,
+                    settings = container.settingsRepository,
+                    hasManyBooks = container.ledgerBooks.books.map { it.size > 1 },
+                )
             }
         }
     }

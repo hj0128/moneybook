@@ -44,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
         const val DB_NAME = "household.db"
 
         /** 백업을 복원할 때 이보다 새 버전에서 만든 파일은 받지 않는다(내려가는 마이그레이션이 없다). */
-        const val VERSION = 20
+        const val VERSION = 23
 
         /** 가계부 파일마다 하나. 한 파일을 두 번 열면 서로 바뀐 것을 모른다. */
         private val instances = mutableMapOf<String, AppDatabase>()
@@ -366,6 +366,56 @@ internal val MIGRATION_19_20 = object : Migration(19, 20) {
 }
 
 /**
+ * v21: 고정 지출 영업일 기준. 그리고 쓰지 않게 된 값을 비운다.
+ * 한도는 없앴다(시작 잔액이 곧 쓸 수 있는 돈). 실적은 카드·포인트에만 둔다. 칸은 지우지 않고 비우기만 한다.
+ */
+internal val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `recurring` ADD COLUMN `business_day` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE `accounts` SET `limit_amount` = NULL, `limit_period` = NULL")
+        db.execSQL(
+            "UPDATE `accounts` SET `performance_target` = NULL, `performance_period` = NULL, `performance_steps` = NULL, " +
+                "`performance_benefits` = NULL WHERE `type` IN ('CASH', 'BANK')"
+        )
+    }
+}
+
+/**
+ * v22: 가계부를 파일 하나로. 내역·고정 지출·예산에 가계부 칸을 붙인다. 이 파일에 있던 것은 첫 가계부(1) 것이다.
+ * 다른 가계부 파일은 앱이 켜질 때 [com.hj0128.moneybook.data.book.BookMerger] 가 이 파일로 옮긴다.
+ * 예산은 가계부마다 따로라 키에 가계부가 들어가야 해서 표를 새로 만든다.
+ */
+internal val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `book_id` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_book_id` ON `transactions` (`book_id`)")
+        db.execSQL("ALTER TABLE `recurring` ADD COLUMN `book_id` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_book_id` ON `recurring` (`book_id`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `budgets_new` (`category_id` INTEGER NOT NULL, `year_month` INTEGER NOT NULL, " +
+                "`amount` INTEGER, `period` TEXT NOT NULL DEFAULT 'MONTH', `book_id` INTEGER NOT NULL DEFAULT 1, " +
+                "PRIMARY KEY(`book_id`, `category_id`, `year_month`), FOREIGN KEY(`category_id`) REFERENCES " +
+                "`categories`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL(
+            "INSERT INTO `budgets_new` (`category_id`, `year_month`, `amount`, `period`, `book_id`) " +
+                "SELECT `category_id`, `year_month`, `amount`, `period`, 1 FROM `budgets`"
+        )
+        db.execSQL("DROP TABLE `budgets`")
+        db.execSQL("ALTER TABLE `budgets_new` RENAME TO `budgets`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_budgets_category_id` ON `budgets` (`category_id`)")
+    }
+}
+
+/** v23: 카드 자동 할인. 자산에 할인 규칙, 내역에 깎인 금액. */
+internal val MIGRATION_22_23 = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `discount_rules` TEXT")
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `discount` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
  * 모든 마이그레이션. 앱과 마이그레이션 테스트가 같은 목록을 쓴다.
  * 위의 MIGRATION_* 보다 아래에 두어야 한다. 위에 두면 초기화 순서 때문에 null 이 담긴다.
  */
@@ -373,4 +423,5 @@ internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
     MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
     MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
+    MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
 )

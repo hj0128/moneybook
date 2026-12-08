@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.hj0128.moneybook.data.model.BusinessDays
 import com.hj0128.moneybook.data.model.RepeatUnit
 import com.hj0128.moneybook.data.model.TransactionType
 import java.time.LocalDate
@@ -40,7 +41,7 @@ import java.time.LocalDate
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("category_id"), Index("account_id"), Index("to_account_id")],
+    indices = [Index("category_id"), Index("account_id"), Index("to_account_id"), Index("book_id")],
 )
 data class RecurringEntity(
     @PrimaryKey(autoGenerate = true)
@@ -76,10 +77,22 @@ data class RecurringEntity(
      */
     @ColumnInfo(name = "excluded_from_performance", defaultValue = "0")
     val excludedFromPerformance: Boolean = false,
+    /**
+     * 그날이 주말·공휴일이면 다음 영업일에 넣는다. 은행 자동이체·월급처럼 날짜가 밀리는 것용.
+     * [nextEpochDay] 는 원래 날짜 그대로 두고, 넣을 때만 민다. 그래야 다음 차례가 밀린 날을 따라가지 않는다.
+     */
+    @ColumnInfo(name = "business_day", defaultValue = "0")
+    val businessDay: Boolean = false,
+    /** 이 고정 지출이 내역을 넣는 가계부. */
+    @ColumnInfo(name = "book_id", defaultValue = "1")
+    val bookId: Long,
 ) {
     val nextDate: LocalDate get() = LocalDate.ofEpochDay(nextEpochDay)
 
     val anchor: LocalDate get() = LocalDate.ofEpochDay(anchorEpochDay)
+
+    /** 원래 날짜 [date] 의 내역이 실제로 들어가는 날. 영업일 기준이면 주말·공휴일을 건너뛴다. */
+    fun postingDate(date: LocalDate): LocalDate = if (businessDay) BusinessDays.onOrAfter(date) else date
 
     /** [date] 에 넣고 난 다음 차례. */
     fun occurrenceAfter(date: LocalDate): LocalDate = repeatUnit.occurrenceAfter(date, anchor)
@@ -96,5 +109,6 @@ data class RecurringEntity(
         createdAt = nowMillis,
         recurringId = id,
         excludedFromPerformance = excludedFromPerformance,
+        bookId = bookId,
     )
 }

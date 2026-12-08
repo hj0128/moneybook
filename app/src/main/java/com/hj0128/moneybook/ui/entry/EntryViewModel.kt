@@ -17,6 +17,9 @@ import com.hj0128.moneybook.data.model.toAccountNodes
 import com.hj0128.moneybook.data.repository.LedgerRepository
 import com.hj0128.moneybook.data.repository.PaymentPart
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -59,6 +62,8 @@ data class EntryUiState(
     val editingSplit: Boolean = false,
     /** 반복 주기. null 이면 반복하지 않는다. 새로 넣을 때와 고정 지출을 고칠 때만 고를 수 있다. */
     val repeatUnit: RepeatUnit? = null,
+    /** 고정 지출이 주말·공휴일이면 다음 영업일에 들어간다. */
+    val businessDay: Boolean = false,
     /** 고정 지출 자체를 고치는 중이면 그 id. 이때 날짜는 "다음에 넣을 날"이다. */
     val editingRecurringId: Long? = null,
     /** 고치는 내역이 고정 지출이 넣은 것이면 그 고정 지출. 이 내역만 바뀐다는 것을 알려준다. */
@@ -74,7 +79,18 @@ data class EntryUiState(
      * 지출이면 "실적에 안 넣기", 수입이면 "환불 아님(실적에서 안 빼기)"이다.
      */
     val excludedFromPerformance: Boolean = false,
+    /** 고른 카드의 자동 할인 규칙에 맞아 깎일 돈. 맞는 규칙이 없으면 0. ViewModel 이 입력이 바뀔 때마다 다시 센다. */
+    val discount: Long = 0L,
+    /** 할인을 받을지. 새 내역은 켜고 시작한다. 할인 없이 적은 내역을 고칠 때는 꺼진 채로 연다. */
+    val applyDiscount: Boolean = true,
 ) {
+    /** 할인 줄을 보여줄지. 나눈 결제와 고정 지출에는 할인을 붙이지 않는다. */
+    val showsDiscount: Boolean
+        get() = type == TransactionType.EXPENSE && !isSplit && !savesRecurring && discount > 0L
+
+    /** 저장할 할인. */
+    val discountToSave: Long get() = if (showsDiscount && applyDiscount) discount.coerceAtMost(amount) else 0L
+
     /**
      * "실적에서 빼기"를 보여줄지. 실적이 없는 결제수단에서는 뜻이 없다.
      * 나눈 결제는 줄마다 따로 고르므로 [partShowsPerformanceToggle] 를 쓴다.
@@ -193,6 +209,7 @@ class EntryViewModel(
         observeCategories(TransactionType.EXPENSE)
         if (editingId != null) loadForEdit(editingId)
         if (recurringId != null) loadRecurring(recurringId)
+        observeDiscount()
         viewModelScope.launch {
             repository.observeAccounts().collect { accounts ->
                 _uiState.update { state ->
@@ -221,7 +238,9 @@ class EntryViewModel(
             _uiState.update { state ->
                 state.copy(
                     type = entity.type,
-                    amountText = all.sumOf { it.amount }.toString(),
+                    // 할인받은 내역은 원래 가격을 보여 준다. 저장할 때 할인을 다시 센다.
+                    amountText = all.sumOf { it.amount + it.discount }.toString(),
+                    applyDiscount = all.any { it.discount > 0L },
                     parts = if (split) {
                         all.map {
                             SplitPart(it.categoryId, it.accountId, it.amount.toString(), it.memo, it.excludedFromPerformance)
@@ -249,6 +268,34 @@ class EntryViewModel(
         }
     }
 
+    /** 카드·금액·카테고리·가게·날짜가 바뀔 때마다 받을 할인을 다시 센다. 화면에 미리 보여 주고 그대로 저장한다. */
+    private fun observeDiscount() {
+        viewModelScope.launch {
+            _uiState
+                .map { s ->
+                    val account = s.accounts.firstOrNull { it.id == s.selectedAccountId }
+                    DiscountInput(
+                        account = account?.takeIf { it.discounts.isNotEmpty() && s.type == TransactionType.EXPENSE },
+                        categoryId = s.selectedCategoryId,
+                        merchant = s.merchant,
+                        date = s.date,
+                        amount = s.amount,
+                    )
+                }
+                .distinctUntilChanged()
+                .collectLatest { input ->
+                    val discount = input.account?.let {
+                        repository.cardDiscount(it, input.categoryId, input.merchant, input.date, input.amount, editingId)
+                    } ?: 0L
+                    _uiState.update { it.copy(discount = discount) }
+                }
+        }
+    }
+
+    fun setApplyDiscount(on: Boolean) {
+        _uiState.update { it.copy(applyDiscount = on) }
+    }
+
     /** 고정 지출을 고치는 화면. 내역 화면과 같은 칸을 쓰고, 날짜 칸에 다음에 넣을 날을 채운다. */
     private fun loadRecurring(id: Long) {
         viewModelScope.launch {
@@ -266,6 +313,7 @@ class EntryViewModel(
                     repeatUnit = rule.repeatUnit,
                     keptAnchor = rule.anchor,
                     excludedFromPerformance = rule.excludedFromPerformance,
+                    businessDay = rule.businessDay,
                 )
             }
             if (rule.type != TransactionType.EXPENSE) observeCategories(rule.type)
@@ -281,6 +329,10 @@ class EntryViewModel(
             if (state.repeatUnit == unit) state
             else state.copy(repeatUnit = unit, keptAnchor = null, errorMessage = null)
         }
+    }
+
+    fun setBusinessDay(on: Boolean) {
+        _uiState.update { it.copy(businessDay = on) }
     }
 
     private var categoryJob: kotlinx.coroutines.Job? = null
@@ -541,7 +593,7 @@ class EntryViewModel(
             viewModelScope.launch {
                 repository.updateTransaction(
                     id = id,
-                    amount = state.amount,
+                    amount = state.amount - state.discountToSave,
                     type = state.type,
                     categoryId = state.selectedCategoryId,
                     accountId = requireNotNull(state.selectedAccountId),
@@ -551,6 +603,7 @@ class EntryViewModel(
                     memo = state.memo,
                     // 실적 없는 카드로 바꿨으면 켜 둔 값은 뜻이 없다. 남겨 두면 나중에 실적을 켰을 때 빠져 있다.
                     excludedFromPerformance = state.performanceFlagToSave,
+                    discount = state.discountToSave,
                 )
                     .onSuccess { _uiState.update { it.copy(isSaved = true) } }
                     .onFailure { error ->
@@ -562,7 +615,7 @@ class EntryViewModel(
         viewModelScope.launch {
             runCatching {
                 repository.addTransaction(
-                    amount = state.amount,
+                    amount = state.amount - state.discountToSave,
                     type = state.type,
                     categoryId = state.selectedCategoryId,
                     accountId = requireNotNull(state.selectedAccountId),
@@ -572,6 +625,7 @@ class EntryViewModel(
                     memo = state.memo,
                     nowMillis = System.currentTimeMillis(),
                     excludedFromPerformance = state.performanceFlagToSave,
+                    discount = state.discountToSave,
                 )
             }.onSuccess {
                 _uiState.update { it.copy(isSaved = true) }
@@ -596,6 +650,7 @@ class EntryViewModel(
                 merchant = state.merchant,
                 memo = state.memo,
                 excludedFromPerformance = state.performanceFlagToSave,
+                businessDay = state.businessDay,
             )
                 .onSuccess { _uiState.update { it.copy(isSaved = true) } }
                 .onFailure { error ->
@@ -619,11 +674,12 @@ class EntryViewModel(
         } else {
             listOf(
                 PaymentPart(
-                    amount = state.amount,
+                    amount = state.amount - state.discountToSave,
                     categoryId = requireNotNull(state.selectedCategoryId),
                     accountId = requireNotNull(state.selectedAccountId),
                     memo = state.memo,
                     excludedFromPerformance = state.performanceFlagToSave,
+                    discount = state.discountToSave,
                 )
             )
         }
@@ -681,6 +737,15 @@ class EntryViewModel(
 }
 
 /** 고치는 내역을 넣은 고정 지출. */
+/** 할인을 다시 셀지 가리는 값. 이것이 그대로면 다시 묻지 않는다. */
+private data class DiscountInput(
+    val account: AccountBalance?,
+    val categoryId: Long?,
+    val merchant: String,
+    val date: LocalDate,
+    val amount: Long,
+)
+
 data class SourceRecurring(val id: Long, val label: String)
 
 /** 나눠서 입력하는 한 줄. 금액은 키패드로 적은 글자 그대로 둔다(마지막 줄은 쓰지 않는다). */

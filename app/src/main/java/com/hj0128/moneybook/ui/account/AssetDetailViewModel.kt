@@ -19,6 +19,7 @@ import com.hj0128.moneybook.ui.ledger.collapseSplits
 import com.hj0128.moneybook.ui.ledger.splitPartsByGroup
 import com.hj0128.moneybook.ui.ledger.toDayGroups
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +77,8 @@ data class AssetDetailUiState(
 class AssetDetailViewModel(
     repository: LedgerRepository,
     private val accountId: Long,
+    /** 자산 탭에서 "이 가계부"로 골랐는지. 그러면 내역도 이 가계부에 적은 것만. 잔액·카드값은 늘 전체다. */
+    thisBookOnly: Flow<Boolean>,
 ) : ViewModel() {
 
     private val month = MutableStateFlow(YearMonth.now())
@@ -98,9 +101,11 @@ class AssetDetailViewModel(
     val state: StateFlow<AssetDetailUiState> = combine(
         account,
         // 결제일 있는 신용카드는 그 결제의 이용 기간(11월 5일 ~ 12월 4일) 내역만. 나머지는 달력의 한 달.
-        combine(month, cycle) { month, cycle ->
-            cycle?.let { LedgerPeriod.Range(it.start, it.end) } ?: LedgerPeriod.Month(month)
-        }.distinctUntilChanged().flatMapLatest { repository.observeAccountEntries(accountId, it) },
+        combine(month, cycle, thisBookOnly) { month, cycle, only ->
+            (cycle?.let { LedgerPeriod.Range(it.start, it.end) } ?: LedgerPeriod.Month(month)) to only
+        }.distinctUntilChanged().flatMapLatest { (period, only) ->
+            repository.observeAccountEntries(accountId, period, only)
+        },
         month,
         filter,
         billing,
@@ -144,7 +149,17 @@ class AssetDetailViewModel(
 
     companion object {
         fun factory(accountId: Long): ViewModelProvider.Factory = viewModelFactory {
-            initializer { AssetDetailViewModel(appContainer().ledgerRepository, accountId) }
+            initializer {
+                val container = appContainer()
+                AssetDetailViewModel(
+                    repository = container.ledgerRepository,
+                    accountId = accountId,
+                    thisBookOnly = combine(
+                        container.settingsRepository.assetsThisBookOnly,
+                        container.ledgerBooks.books,
+                    ) { on, books -> on && books.size > 1 },
+                )
+            }
         }
     }
 }

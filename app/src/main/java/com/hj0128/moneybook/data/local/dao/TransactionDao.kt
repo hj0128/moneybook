@@ -9,6 +9,7 @@ import androidx.room.Update
 import com.hj0128.moneybook.data.local.entity.TransactionEntity
 import com.hj0128.moneybook.data.model.CategoryTotal
 import com.hj0128.moneybook.data.model.ExportRow
+import com.hj0128.moneybook.data.model.GivenDiscount
 import com.hj0128.moneybook.data.model.MonthTotal
 import com.hj0128.moneybook.data.model.SearchCandidate
 import com.hj0128.moneybook.data.model.AccountEntry
@@ -21,12 +22,15 @@ import kotlinx.coroutines.flow.Flow
 interface TransactionDao {
 
     /** 가계부 고르는 창에 적는 그 기간 지출. 월별 탭의 지출 합계와 같은 셈이다. */
-    @Query("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type = 'EXPENSE' AND date_epoch_day BETWEEN :from AND :to")
-    suspend fun expenseBetween(from: Long, to: Long): Long
+    @Query(
+        "SELECT COALESCE(SUM(amount), 0) FROM transactions " +
+            "WHERE book_id = :bookId AND type = 'EXPENSE' AND date_epoch_day BETWEEN :from AND :to"
+    )
+    suspend fun expenseBetween(bookId: Long, from: Long, to: Long): Long
 
     /** 가계부를 지우기 전에 몇 건이 함께 사라지는지 알린다. */
-    @Query("SELECT COUNT(*) FROM transactions")
-    suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM transactions WHERE book_id = :bookId")
+    suspend fun count(bookId: Long): Int
 
     /**
      * 기간 내 거래를 최신순으로. Flow 라서 insert/delete 가 일어나면 UI가 자동으로 갱신된다.
@@ -48,19 +52,22 @@ interface TransactionDao {
                a.name AS account_name,
                ta.name AS to_account_name,
                t.split_group_id AS split_group_id,
-               t.recurring_id AS recurring_id
+               t.recurring_id AS recurring_id,
+               t.discount AS discount
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
-        WHERE t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
+        WHERE t.book_id = :bookId
+          AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         ORDER BY t.date_epoch_day DESC, t.created_at DESC
         """
     )
-    fun observeBetween(startEpochDay: Long, endEpochDay: Long): Flow<List<TransactionDetail>>
+    fun observeBetween(bookId: Long, startEpochDay: Long, endEpochDay: Long): Flow<List<TransactionDetail>>
 
     /**
      * 한 자산으로 들고 난 모든 내역(수입·지출·이체). 이 계좌에 연결된 체크카드로 쓴 것도 넣는다.
+     * [bookId] 가 null 이면 모든 가계부 것, 아니면 그 가계부에 적은 것만.
      * 잔액이 그 내역들로 움직이니, 잔액과 같은 범위여야 목록을 보고 잔액을 납득할 수 있다.
      */
     @Query(
@@ -80,6 +87,7 @@ interface TransactionDao {
                ta.name AS to_account_name,
                t.split_group_id AS split_group_id,
                t.recurring_id AS recurring_id,
+               t.discount AS discount,
                CASE
                    WHEN t.type = 'INCOME' THEN 1
                    WHEN t.type = 'TRANSFER'
@@ -90,13 +98,14 @@ interface TransactionDao {
         LEFT JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
-        WHERE t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
+        WHERE (:bookId IS NULL OR t.book_id = :bookId)
+          AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
           AND (t.account_id = :accountId OR t.to_account_id = :accountId
                OR a.linked_account_id = :accountId OR ta.linked_account_id = :accountId)
         ORDER BY t.date_epoch_day DESC, t.created_at DESC
         """
     )
-    fun observeForAccount(accountId: Long, startEpochDay: Long, endEpochDay: Long): Flow<List<AccountEntry>>
+    fun observeForAccount(bookId: Long?, accountId: Long, startEpochDay: Long, endEpochDay: Long): Flow<List<AccountEntry>>
 
     /**
      * 월별 탭용. 12개월치를 한 번의 쿼리로 집계한다.
@@ -110,12 +119,13 @@ interface TransactionDao {
                SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE 0 END) AS income,
                SUM(CASE WHEN t.type = 'EXPENSE' THEN t.amount ELSE 0 END) AS expense
         FROM transactions AS t
-        WHERE t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
+        WHERE t.book_id = :bookId
+          AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         GROUP BY month_value
         ORDER BY month_value ASC
         """
     )
-    fun observeMonthlyTotals(startEpochDay: Long, endEpochDay: Long): Flow<List<MonthTotal>>
+    fun observeMonthlyTotals(bookId: Long, startEpochDay: Long, endEpochDay: Long): Flow<List<MonthTotal>>
 
     /**
      * 카테고리별 탭용. 이체는 category_id 가 없어 INNER JOIN 에서 자연히 빠진다.
@@ -134,7 +144,8 @@ interface TransactionDao {
         FROM transactions AS t
         INNER JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN categories AS p ON p.id = c.parent_id
-        WHERE t.type = :type
+        WHERE t.book_id = :bookId
+          AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         GROUP BY COALESCE(p.id, c.id),
                  COALESCE(p.name, c.name),
@@ -144,6 +155,7 @@ interface TransactionDao {
         """
     )
     fun observeCategoryTotals(
+        bookId: Long,
         type: TransactionType,
         startEpochDay: Long,
         endEpochDay: Long,
@@ -165,13 +177,15 @@ interface TransactionDao {
                c.sort_order AS sort_order
         FROM transactions AS t
         INNER JOIN categories AS c ON c.id = t.category_id
-        WHERE (t.category_id = :categoryId OR c.parent_id = :categoryId)
+        WHERE t.book_id = :bookId
+          AND (t.category_id = :categoryId OR c.parent_id = :categoryId)
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         GROUP BY c.id, c.name, c.color_argb, c.sort_order
         ORDER BY total DESC
         """
     )
     fun observeChildTotals(
+        bookId: Long,
         categoryId: Long,
         startEpochDay: Long,
         endEpochDay: Long,
@@ -200,17 +214,20 @@ interface TransactionDao {
                a.name AS account_name,
                ta.name AS to_account_name,
                t.split_group_id AS split_group_id,
-               t.recurring_id AS recurring_id
+               t.recurring_id AS recurring_id,
+               t.discount AS discount
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
-        WHERE (t.category_id = :categoryId OR c.parent_id = :categoryId)
+        WHERE t.book_id = :bookId
+          AND (t.category_id = :categoryId OR c.parent_id = :categoryId)
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         ORDER BY t.date_epoch_day DESC, t.created_at DESC
         """
     )
     fun observeByCategory(
+        bookId: Long,
         categoryId: Long,
         startEpochDay: Long,
         endEpochDay: Long,
@@ -227,12 +244,14 @@ interface TransactionDao {
         """
         SELECT COUNT(*) AS entry_count, COALESCE(SUM(amount), 0) AS total
         FROM transactions
-        WHERE category_id IS NULL
+        WHERE book_id = :bookId
+          AND category_id IS NULL
           AND type = :type
           AND date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         """
     )
     fun observeUncategorizedTotal(
+        bookId: Long,
         type: TransactionType,
         startEpochDay: Long,
         endEpochDay: Long,
@@ -255,17 +274,20 @@ interface TransactionDao {
                a.name AS account_name,
                ta.name AS to_account_name,
                t.split_group_id AS split_group_id,
-               t.recurring_id AS recurring_id
+               t.recurring_id AS recurring_id,
+               t.discount AS discount
         FROM transactions AS t
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
-        WHERE t.category_id IS NULL
+        WHERE t.book_id = :bookId
+          AND t.category_id IS NULL
           AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         ORDER BY t.date_epoch_day DESC, t.created_at DESC
         """
     )
     fun observeUncategorized(
+        bookId: Long,
         type: TransactionType,
         startEpochDay: Long,
         endEpochDay: Long,
@@ -289,7 +311,8 @@ interface TransactionDao {
         FROM transactions AS t
         INNER JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS p ON p.id = a.parent_id
-        WHERE t.type = :type
+        WHERE t.book_id = :bookId
+          AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         GROUP BY COALESCE(p.id, a.id),
                  COALESCE(p.name, a.name),
@@ -299,6 +322,7 @@ interface TransactionDao {
         """
     )
     fun observeAccountTotals(
+        bookId: Long,
         type: TransactionType,
         startEpochDay: Long,
         endEpochDay: Long,
@@ -321,18 +345,21 @@ interface TransactionDao {
                a.name AS account_name,
                ta.name AS to_account_name,
                t.split_group_id AS split_group_id,
-               t.recurring_id AS recurring_id
+               t.recurring_id AS recurring_id,
+               t.discount AS discount
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
-        WHERE (t.account_id = :accountId OR a.parent_id = :accountId)
+        WHERE t.book_id = :bookId
+          AND (t.account_id = :accountId OR a.parent_id = :accountId)
           AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         ORDER BY t.date_epoch_day DESC, t.created_at DESC
         """
     )
     fun observeByAccount(
+        bookId: Long,
         accountId: Long,
         type: TransactionType,
         startEpochDay: Long,
@@ -356,7 +383,8 @@ interface TransactionDao {
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN categories AS p ON p.id = c.parent_id
-        WHERE t.account_id = :accountId
+        WHERE t.book_id = :bookId
+          AND t.account_id = :accountId
           AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         GROUP BY COALESCE(p.id, c.id, -1)
@@ -364,6 +392,7 @@ interface TransactionDao {
         """
     )
     fun observeAccountCategoryTotals(
+        bookId: Long,
         accountId: Long,
         type: TransactionType,
         startEpochDay: Long,
@@ -385,7 +414,8 @@ interface TransactionDao {
                a.sort_order AS sort_order
         FROM transactions AS t
         INNER JOIN accounts AS a ON a.id = t.account_id
-        WHERE (t.account_id = :accountId OR a.parent_id = :accountId)
+        WHERE t.book_id = :bookId
+          AND (t.account_id = :accountId OR a.parent_id = :accountId)
           AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         GROUP BY a.id, a.name, a.color_argb, a.sort_order
@@ -393,6 +423,7 @@ interface TransactionDao {
         """
     )
     fun observeAccountChildTotals(
+        bookId: Long,
         accountId: Long,
         type: TransactionType,
         startEpochDay: Long,
@@ -422,6 +453,7 @@ interface TransactionDao {
                ta.name AS to_account_name,
                t.split_group_id AS split_group_id,
                t.recurring_id AS recurring_id,
+               t.discount AS discount,
                p.name AS parent_category_name,
                c.parent_id AS parent_category_id
         FROM transactions AS t
@@ -429,10 +461,11 @@ interface TransactionDao {
         LEFT JOIN categories AS p ON p.id = c.parent_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
+        WHERE t.book_id = :bookId
         ORDER BY t.date_epoch_day DESC, t.created_at DESC
         """
     )
-    fun observeSearchCandidates(): Flow<List<SearchCandidate>>
+    fun observeSearchCandidates(bookId: Long): Flow<List<SearchCandidate>>
 
     /** CSV 내보내기. 오래된 것부터, 같은 날은 입력한 순서대로. */
     @Query(
@@ -455,10 +488,25 @@ interface TransactionDao {
         LEFT JOIN categories AS p ON p.id = c.parent_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
+        WHERE t.book_id = :bookId
         ORDER BY t.date_epoch_day ASC, t.created_at ASC, t.id ASC
         """
     )
-    suspend fun exportRows(): List<ExportRow>
+    suspend fun exportRows(bookId: Long): List<ExportRow>
+
+    /** 이 카드로 그 기간에 받은 자동 할인. 규칙별 한 달 한도를 센다. 고치는 내역([excludeId])은 뺀다. */
+    @Query(
+        """
+        SELECT t.category_id AS category_id, c.parent_id AS parent_category_id, t.merchant AS merchant, t.discount AS discount
+        FROM transactions AS t
+        LEFT JOIN categories AS c ON c.id = t.category_id
+        WHERE t.account_id = :accountId
+          AND t.discount > 0
+          AND t.id != :excludeId
+          AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
+        """
+    )
+    suspend fun givenDiscounts(accountId: Long, startEpochDay: Long, endEpochDay: Long, excludeId: Long): List<GivenDiscount>
 
     /** 일괄 재분류. 고른 내역을 한 카테고리로 옮긴다. */
     @Query("UPDATE transactions SET category_id = :categoryId WHERE id IN (:ids)")
@@ -487,6 +535,10 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    /** 가계부를 지울 때. 자산·카테고리는 다른 가계부도 쓰니 남는다. */
+    @Query("DELETE FROM transactions WHERE book_id = :bookId")
+    suspend fun deleteBook(bookId: Long)
 
     /** 나눈 결제의 줄들. 입력한 순서대로. */
     @Query("SELECT * FROM transactions WHERE split_group_id = :groupId ORDER BY id")

@@ -119,6 +119,9 @@ data class AccountEntity(
      */
     @ColumnInfo(name = "performance_own_start", defaultValue = "0")
     val performanceOwnStart: Boolean = false,
+    /** 자동 할인 규칙. [com.hj0128.moneybook.data.model.DiscountRule.encode] 형식. 없으면 null. */
+    @ColumnInfo(name = "discount_rules")
+    val discountRules: String? = null,
 ) {
     val isTopLevel: Boolean get() = parentId == null
 }

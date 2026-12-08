@@ -28,6 +28,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.TopAppBarDefaults
+import com.hj0128.moneybook.ui.book.BookSwitchChip
+import com.hj0128.moneybook.data.book.LedgerBook
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,9 +54,18 @@ fun MbTopAppBar(
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    // 하단 바 탭이면 넘긴다. 제목 위에 "● 집 ▾"를 두어 어느 탭에서든 가계부를 바꿀 수 있다.
+    book: LedgerBook? = null,
 ) {
     TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // 이름 줄이 붙으면 기본 높이에서는 제목이 눌린다. 내역 탭과 같은 높이다.
+        expandedHeight = if (book != null) 88.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+        title = {
+            Column {
+                if (book != null) BookSwitchChip(book = book, modifier = Modifier.padding(start = Spacing.s))
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
         navigationIcon = {
             if (onBack != null) {
                 IconButton(onClick = onBack) {

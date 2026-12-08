@@ -15,9 +15,10 @@ import kotlinx.coroutines.flow.map
 /**
  * 가계부 한 권. "집"과 "내 용돈"처럼 따로 적고 싶은 돈마다 한 권씩 둔다.
  *
- * 한 권은 DB 파일 하나다. 내역·카테고리·자산·예산·고정 지출이 모두 그 파일 안에 있어서
- * 다른 가계부와 섞일 길이 없다. 표마다 가계부 칸을 두면 쿼리 하나만 조건을 빠뜨려도
- * 집 내역이 용돈 가계부에 보인다.
+ * 모든 가계부가 DB 파일 하나를 같이 쓴다. 자산과 카테고리는 한 벌이고(통장은 하나다),
+ * 내역·예산·고정 지출에만 가계부 표시(book_id)가 붙는다. 잔액은 가계부를 가리지 않고 센다.
+ *
+ * 예전에는 가계부마다 파일이 따로였다. 그 파일들은 [BookMerger] 가 첫 파일로 합친다.
  */
 data class LedgerBook(
     val id: Long,
@@ -30,7 +31,7 @@ data class LedgerBook(
         const val FIRST_ID = 1L
         const val MAX_NAME_LENGTH = 20
 
-        /** 첫 가계부는 여러 권을 쓰기 전부터 있던 파일 그대로다. 이름을 바꾸면 업데이트한 사람의 데이터가 안 보인다. */
+        /** 예전에 가계부마다 따로 쓰던 파일 이름. 합칠 때 찾는 데만 쓴다. */
         fun fileNameOf(id: Long): String = if (id == FIRST_ID) AppDatabase.DB_NAME else "ledger-$id.db"
     }
 }
