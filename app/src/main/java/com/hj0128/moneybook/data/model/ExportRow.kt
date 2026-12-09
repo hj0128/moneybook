@@ -12,10 +12,13 @@ data class ExportRow(
     val dateEpochDay: Long,
     val type: TransactionType,
     val amount: Long,
-    /** 대분류. 소분류에 붙은 거래면 그 부모, 대분류에 직접 붙었으면 자기 자신. */
+    /** 대분류(맨 위 단계). 맨 위에 직접 붙었으면 자기 자신. */
     @ColumnInfo(name = "parent_name")
     val parentName: String?,
-    /** 소분류. 대분류에 직접 붙은 거래면 null. */
+    /** 중분류(두 번째 단계). 맨 위에 직접 붙은 거래면 null. */
+    @ColumnInfo(name = "middle_name")
+    val middleName: String? = null,
+    /** 소분류(세 번째 단계). 두 단계까지만 있는 카테고리면 null. */
     @ColumnInfo(name = "child_name")
     val childName: String?,
     @ColumnInfo(name = "account_name")

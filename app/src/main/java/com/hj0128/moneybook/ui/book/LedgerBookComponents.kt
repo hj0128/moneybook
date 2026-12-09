@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -104,18 +106,28 @@ fun BookSwitchChip(
     if (choosing) LedgerBookSheet(viewModel = viewModel, onDismiss = { choosing = false })
 }
 
-/** 가계부 화면 맨 위의 "● 집 ▾". 누르면 가계부를 고르는 창이 열린다. */
+/**
+ * 가계부 화면 맨 위의 "[책] 집 ▾". 누르면 가계부를 고르는 창이 열린다.
+ * 아이콘은 더보기의 가계부 관리와 같은 책 모양이고, 그 가계부 색으로 칠한다.
+ */
 @Composable
 fun BookChip(book: LedgerBook, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
+            // 누르는 곳은 아이콘 앞으로 조금 넓히되, 아이콘은 밑의 제목과 같은 왼쪽 선에 둔다.
+            .offset(x = -Spacing.xs)
             .clip(MaterialTheme.shapes.small)
             .clickable(onClickLabel = "가계부 바꾸기", onClick = onClick)
             .padding(start = Spacing.xs, end = Spacing.xxs, top = Spacing.xxs, bottom = Spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BookDot(book.colorArgb, size = 8)
-        Spacer(Modifier.width(Spacing.s))
+        Icon(
+            imageVector = Icons.Rounded.AutoStories,
+            contentDescription = null,
+            tint = Color(book.colorArgb),
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(Spacing.xs + Spacing.xxs))
         Text(
             text = book.name,
             style = MaterialTheme.typography.labelLarge,

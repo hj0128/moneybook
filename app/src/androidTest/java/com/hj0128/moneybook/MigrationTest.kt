@@ -272,6 +272,17 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun 예전_자산은_첫_가계부에서_만든_것이다() {
+        helper.createDatabase(DB, 23).use { db ->
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order) VALUES (1, '현금', 'CASH', 0, 0, 0)")
+        }
+
+        helper.runMigrationsAndValidate(DB, 24, true, *ALL_MIGRATIONS).use { db ->
+            assertEquals(1L, db.longOf("SELECT book_id FROM accounts WHERE id = 1"))
+        }
+    }
+
     private fun SupportSQLiteDatabase.longOf(sql: String): Long =
         query(sql).use { it.moveToFirst(); it.getLong(0) }
 

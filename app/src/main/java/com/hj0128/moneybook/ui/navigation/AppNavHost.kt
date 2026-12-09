@@ -373,6 +373,9 @@ private fun AppNavGraph(
                 source = DetailSource.Category(args?.getLong("categoryId") ?: 0L),
                 period = args.toPeriod(),
                 onBack = { navController.popBackStack() },
+                onOpenCategory = { categoryId, period ->
+                    navController.navigate(Routes.categoryDetail(categoryId, period))
+                },
             )
         }
         composable(

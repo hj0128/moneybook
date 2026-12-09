@@ -90,6 +90,8 @@ fun CategoryDetailScreen(
     period: LedgerPeriod,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 소계 줄이 또 나뉜 카테고리일 때 그 상세로 들어간다. */
+    onOpenCategory: (categoryId: Long, period: LedgerPeriod) -> Unit = { _, _ -> },
     viewModel: CategoryDetailViewModel = viewModel(
         factory = CategoryDetailViewModel.factory(source, period)
     ),
@@ -294,6 +296,7 @@ fun CategoryDetailScreen(
                                 selectedId = selectedChild?.categoryId,
                                 // 같은 줄을 다시 누르면 전체로 돌아간다. 따로 "전체" 버튼을 두지 않아도 된다.
                                 onSelect = { id -> pickedChildId = id.takeIf { it != pickedChildId } },
+                                onOpen = { id -> onOpenCategory(id, currentPeriod) },
                             )
                         }
                     }
@@ -538,8 +541,10 @@ private fun ChildBreakdown(
     state: CategoryDetailUiState,
     selectedId: Long?,
     onSelect: (Long) -> Unit,
+    onOpen: (Long) -> Unit,
 ) {
     // 고르면 아래 내역과 위 추이 막대가 함께 그 줄로 좁혀진다.
+    // 그 밑이 또 나뉜 줄은 그 카테고리 상세로 들어간다(통계 탭에서 줄을 누를 때와 같다).
     val selectable = state.breakdownFiltersTrend
     Column(
         modifier = Modifier
@@ -554,7 +559,8 @@ private fun ChildBreakdown(
         )
         Spacer(Modifier.height(Spacing.s))
         state.childTotals.forEach { child ->
-            val selected = child.categoryId == selectedId
+            val drillable = child.categoryId in state.drillableIds
+            val selected = child.categoryId == selectedId && !drillable
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -567,9 +573,9 @@ private fun ChildBreakdown(
                         }
                     )
                     .clickable(
-                        enabled = selectable,
-                        onClickLabel = "${child.name} 추이 보기",
-                    ) { onSelect(child.categoryId) }
+                        enabled = selectable || drillable,
+                        onClickLabel = if (drillable) "${child.name} 열기" else "${child.name} 추이 보기",
+                    ) { if (drillable) onOpen(child.categoryId) else onSelect(child.categoryId) }
                     .padding(horizontal = Spacing.s, vertical = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -604,6 +610,19 @@ private fun ChildBreakdown(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+                if (state.drillableIds.isNotEmpty()) {
+                    // 줄마다 끝이 같은 자리에 오도록, 들어갈 수 없는 줄도 자리는 비워 둔다.
+                    Box(Modifier.size(18.dp)) {
+                        if (drillable) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

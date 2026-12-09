@@ -22,7 +22,7 @@ class CardDiscountTest {
         amount: Long = 10_000,
         performanceMet: Boolean = true,
         given: List<GivenDiscount> = emptyList(),
-    ) = CardDiscount.compute(rules, categoryId, parent, merchant, amount, performanceMet, given)
+    ) = CardDiscount.compute(rules, listOfNotNull(categoryId, parent), merchant, amount, performanceMet, given)
 
     @Test
     fun `퍼센트 할인은 원 단위 아래를 버린다`() {
@@ -35,6 +35,11 @@ class CardDiscountTest {
         val rules = listOf(DiscountRule(DiscountTarget.Category(food), DiscountKind.WON, 1_000))
         assertEquals(1_000L, compute(rules, categoryId = eatOut, parent = food))
         assertEquals(0L, compute(rules, categoryId = cafe))
+        // 세 단계: 생활비 > 식비 > 마트. 생활비에 건 할인은 마트에도 들어간다.
+        val living = 100L
+        val mart = 12L
+        val onLiving = listOf(DiscountRule(DiscountTarget.Category(living), DiscountKind.WON, 500))
+        assertEquals(500L, CardDiscount.compute(onLiving, listOf(mart, food, living), "", 10_000, true, emptyList()))
     }
 
     @Test
@@ -49,11 +54,11 @@ class CardDiscountTest {
         val coffee = DiscountRule(DiscountTarget.Category(cafe), DiscountKind.PERCENT, 50, monthlyMax = 5_000)
         val taxi = DiscountRule(DiscountTarget.Merchant("택시"), DiscountKind.WON, 1_000)
         val given = listOf(
-            GivenDiscount(cafe, null, "", 3_000),
-            GivenDiscount(null, null, "카카오택시", 1_000),
+            GivenDiscount(cafe, null, merchant = "", discount = 3_000),
+            GivenDiscount(null, null, merchant = "카카오택시", discount = 1_000),
         )
         assertEquals(2_000L, compute(listOf(coffee, taxi), categoryId = cafe, given = given))
-        assertEquals(0L, compute(listOf(coffee, taxi), categoryId = cafe, given = given + GivenDiscount(cafe, null, "", 2_000)))
+        assertEquals(0L, compute(listOf(coffee, taxi), categoryId = cafe, given = given + GivenDiscount(cafe, null, merchant = "", discount = 2_000)))
     }
 
     @Test

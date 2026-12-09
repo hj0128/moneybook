@@ -100,6 +100,7 @@ import com.hj0128.moneybook.data.repository.AccountPerformance
 import com.hj0128.moneybook.ui.designsystem.component.PaletteGrid
 import com.hj0128.moneybook.ui.designsystem.component.PerformanceGauge
 import com.hj0128.moneybook.ui.designsystem.component.ReorderableList
+import com.hj0128.moneybook.ui.designsystem.component.TopBarTitleLine
 import com.hj0128.moneybook.ui.designsystem.theme.CategoryPalette
 import com.hj0128.moneybook.ui.designsystem.theme.paletteColorOrDefault
 import com.hj0128.moneybook.util.formatWon
@@ -164,9 +165,9 @@ fun AccountManagerScreen(
                     Column {
                         // 어느 탭에서든 같은 자리에서 가계부를 바꾼다. 순서를 바꾸는 중에는 감춘다.
                         if (book != null && reorderDraft == null) {
-                            BookSwitchChip(book = book, modifier = Modifier.padding(start = Spacing.s))
+                            BookSwitchChip(book = book)
                         }
-                        Text(if (reorderDraft != null) "순서 변경" else "자산")
+                        TopBarTitleLine { Text(if (reorderDraft != null) "순서 변경" else "자산") }
                     }
                 },
                 actions = {
@@ -1040,7 +1041,7 @@ private fun DiscountRuleRow(summary: String, onClick: () -> Unit, onRemove: () -
 private fun DiscountRule.describe(categories: List<CategoryNode>): String {
     val what = when (val t = target) {
         is DiscountTarget.Category ->
-            categories.flatMap { listOf(it.category) + it.children }.firstOrNull { it.id == t.id }?.name ?: "지운 카테고리"
+            categories.flatMap { listOf(it.category) + it.descendants }.firstOrNull { it.id == t.id }?.name ?: "지운 카테고리"
         is DiscountTarget.Merchant -> "'${t.text}'"
     }
     val how = if (kind == DiscountKind.PERCENT) "$value%" else value.formatWon()
@@ -1164,11 +1165,11 @@ private fun DiscountRuleDialog(
     )
 }
 
-/** 지출 카테고리 고르기. 소분류는 들여 쓴다. 대분류를 고르면 그 밑 소분류도 할인된다. */
+/** 지출 카테고리 고르기. 아래 단계는 들여 쓴다. 위 단계를 고르면 그 밑도 다 할인된다. */
 @Composable
 private fun CategoryDropdown(categories: List<CategoryNode>, selectedId: Long?, onSelect: (Long) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val all = categories.flatMap { listOf(it.category) + it.children }
+    val all = categories.flatMap { listOf(it.category) + it.descendants }
     Box {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -1187,6 +1188,12 @@ private fun CategoryDropdown(categories: List<CategoryNode>, selectedId: Long?, 
                         text = { Text(child.name, modifier = Modifier.padding(start = Spacing.l)) },
                         onClick = { expanded = false; onSelect(child.id) },
                     )
+                    node.childrenOf(child.id).forEach { leaf ->
+                        DropdownMenuItem(
+                            text = { Text(leaf.name, modifier = Modifier.padding(start = Spacing.l * 2)) },
+                            onClick = { expanded = false; onSelect(leaf.id) },
+                        )
+                    }
                 }
             }
         }
@@ -1222,7 +1229,7 @@ private fun ExclusionRow(summary: String, onClick: () -> Unit) {
 
 /** 고른 카테고리 이름을 목록 순서대로. */
 private fun exclusionSummary(excluded: Set<Long>, nodes: List<CategoryNode>): String {
-    val names = nodes.flatMap { listOf(it.category) + it.children }
+    val names = nodes.flatMap { listOf(it.category) + it.descendants }
         .filter { it.id in excluded }
         .map { it.name }
     return if (names.isEmpty()) "없음" else names.joinToString(", ")
@@ -1231,8 +1238,8 @@ private fun exclusionSummary(excluded: Set<Long>, nodes: List<CategoryNode>): St
 /**
  * 실적에서 뺄 카테고리 고르기.
  *
- * 대분류를 고르면 소분류도 함께 빠지므로 소분류 칸은 체크된 채 잠근다. 따로 풀 수 있게 두면
- * "공과금은 빼되 전기는 센다"가 되는데, 그런 카드는 소분류만 골라 쓰면 된다.
+ * 위 단계를 고르면 밑 단계도 함께 빠지므로 밑 칸은 체크된 채 잠근다. 따로 풀 수 있게 두면
+ * "공과금은 빼되 전기는 센다"가 되는데, 그런 카드는 밑 단계만 골라 쓰면 된다.
  */
 @Composable
 private fun ExclusionPickerDialog(
@@ -1258,27 +1265,42 @@ private fun ExclusionPickerDialog(
                         colorArgb = node.category.colorArgb,
                         checked = parentChecked,
                         enabled = true,
-                        indent = false,
+                        level = 0,
                         onToggle = {
-                            // 대분류가 소분류를 덮으니 소분류 체크는 지운다. 남겨 두면 대분류를 풀었을 때 몇 개만 살아난다.
-                            val childIds = node.children.map { it.id }.toSet()
+                            // 위 단계가 밑을 덮으니 밑 체크는 지운다. 남겨 두면 위를 풀었을 때 몇 개만 살아난다.
+                            val below = node.descendants.map { it.id }.toSet()
                             selected = if (parentChecked) {
                                 selected - node.category.id
                             } else {
-                                selected - childIds + node.category.id
+                                selected - below + node.category.id
                             }
                         },
                     )
                     node.children.forEach { child ->
                         val checked = child.id in selected
+                        val childCovered = parentChecked || checked
                         ExclusionCheckRow(
                             name = child.name,
                             colorArgb = child.colorArgb,
-                            checked = parentChecked || checked,
+                            checked = childCovered,
                             enabled = !parentChecked,
-                            indent = true,
-                            onToggle = { selected = if (checked) selected - child.id else selected + child.id },
+                            level = 1,
+                            onToggle = {
+                                val below = node.childrenOf(child.id).map { it.id }.toSet()
+                                selected = if (checked) selected - child.id else selected - below + child.id
+                            },
                         )
+                        node.childrenOf(child.id).forEach { leaf ->
+                            val leafChecked = leaf.id in selected
+                            ExclusionCheckRow(
+                                name = leaf.name,
+                                colorArgb = leaf.colorArgb,
+                                checked = childCovered || leafChecked,
+                                enabled = !childCovered,
+                                level = 2,
+                                onToggle = { selected = if (leafChecked) selected - leaf.id else selected + leaf.id },
+                            )
+                        }
                     }
                 }
             }
@@ -1298,14 +1320,15 @@ private fun ExclusionCheckRow(
     colorArgb: Int,
     checked: Boolean,
     enabled: Boolean,
-    indent: Boolean,
+    /** 0 이 맨 위. 단계마다 들여 쓴다. */
+    level: Int,
     onToggle: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onToggle)
-            .padding(start = if (indent) Spacing.xl else 0.dp),
+            .padding(start = Spacing.xl * level),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = checked, onCheckedChange = { onToggle() }, enabled = enabled)
@@ -1319,7 +1342,7 @@ private fun ExclusionCheckRow(
         Text(
             text = name,
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (indent) FontWeight.Normal else FontWeight.Medium,
+            fontWeight = if (level > 0) FontWeight.Normal else FontWeight.Medium,
         )
     }
 }

@@ -122,6 +122,12 @@ data class AccountEntity(
     /** 자동 할인 규칙. [com.hj0128.moneybook.data.model.DiscountRule.encode] 형식. 없으면 null. */
     @ColumnInfo(name = "discount_rules")
     val discountRules: String? = null,
+    /**
+     * 이 자산을 만든 가계부. 자산은 모든 가계부가 함께 쓰지만, 자산 탭을 가계부별로 볼 때
+     * 아직 아무 가계부에서도 안 쓴 자산은 만든 가계부에만 보인다.
+     */
+    @ColumnInfo(name = "book_id", defaultValue = "1")
+    val bookId: Long = 1L,
 ) {
     val isTopLevel: Boolean get() = parentId == null
 }

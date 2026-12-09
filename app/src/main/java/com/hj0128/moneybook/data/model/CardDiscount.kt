@@ -24,9 +24,10 @@ data class DiscountRule(
         DiscountKind.WON -> value.coerceAtMost(amount)
     }.coerceAtLeast(0)
 
-    fun matches(categoryId: Long?, parentCategoryId: Long?, merchant: String): Boolean = when (target) {
-        // 대분류에 걸면 그 밑 소분류도 받는다. 카테고리 집계와 같은 규칙이다.
-        is DiscountTarget.Category -> categoryId != null && (target.id == categoryId || target.id == parentCategoryId)
+    /** [categoryPath] 는 내역의 카테고리와 그 위 단계들(자기 자신부터). 카테고리가 없으면 비어 있다. */
+    fun matches(categoryPath: List<Long>, merchant: String): Boolean = when (target) {
+        // 위 단계에 걸면 그 밑 단계도 다 받는다. 카테고리 집계와 같은 규칙이다.
+        is DiscountTarget.Category -> target.id in categoryPath
         is DiscountTarget.Merchant -> target.text.isNotBlank() && merchant.contains(target.text.trim(), ignoreCase = true)
     }
 
@@ -72,9 +73,13 @@ data class GivenDiscount(
     val categoryId: Long?,
     @ColumnInfo(name = "parent_category_id")
     val parentCategoryId: Long?,
+    @ColumnInfo(name = "grand_category_id")
+    val grandCategoryId: Long? = null,
     val merchant: String,
     val discount: Long,
-)
+) {
+    val categoryPath: List<Long> get() = listOfNotNull(categoryId, parentCategoryId, grandCategoryId)
+}
 
 object CardDiscount {
 
@@ -84,19 +89,18 @@ object CardDiscount {
      */
     fun compute(
         rules: List<DiscountRule>,
-        categoryId: Long?,
-        parentCategoryId: Long?,
+        categoryPath: List<Long>,
         merchant: String,
         amount: Long,
         performanceMet: Boolean,
         given: List<GivenDiscount>,
     ): Long {
         val usable = rules.filter { !it.needsPerformance || performanceMet }
-        val rule = usable.firstOrNull { it.matches(categoryId, parentCategoryId, merchant) } ?: return 0L
+        val rule = usable.firstOrNull { it.matches(categoryPath, merchant) } ?: return 0L
         val full = rule.discountOf(amount)
         val max = rule.monthlyMax ?: return full
         val used = given
-            .filter { g -> usable.firstOrNull { it.matches(g.categoryId, g.parentCategoryId, g.merchant) } == rule }
+            .filter { g -> usable.firstOrNull { it.matches(g.categoryPath, g.merchant) } == rule }
             .sumOf { it.discount }
         return full.coerceAtMost((max - used).coerceAtLeast(0L))
     }

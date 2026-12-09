@@ -101,6 +101,7 @@ class AppContainer(context: Context) {
             database.transactionDao().deleteBook(book.id)
             database.recurringDao().deleteBook(book.id)
             database.budgetDao().deleteBook(book.id)
+            database.accountDao().moveBook(book.id, currentBookId)
         }
         ledgerBooks.remove(book.id)
     }

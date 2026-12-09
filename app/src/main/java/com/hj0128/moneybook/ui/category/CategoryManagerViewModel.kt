@@ -25,10 +25,10 @@ import kotlinx.coroutines.launch
 
 /** 편집/추가 다이얼로그가 열려 있을 때의 대상. */
 sealed interface CategoryEditTarget {
-    /** 새 대분류. */
+    /** 맨 위에 새 카테고리. */
     data object NewTopLevel : CategoryEditTarget
 
-    /** [parent] 밑에 새 소분류. */
+    /** [parent] 밑에 새 카테고리. */
     data class NewChild(val parent: CategoryEntity) : CategoryEditTarget
 
     /** 기존 카테고리 수정. */
@@ -40,7 +40,22 @@ data class DeleteTarget(
     val category: CategoryEntity,
     val usage: CategoryUsage,
     /** 이전 대상 후보. 옮길 것이 없으면 비어 있다. */
-    val candidates: List<CategoryEntity>,
+    val candidates: List<DeleteCandidate>,
+)
+
+/** 옮길 곳 하나. [path] 는 위 단계 이름("생활비 › 식비"). 맨 위면 null. */
+data class DeleteCandidate(val category: CategoryEntity, val path: String?)
+
+/**
+ * 관리 화면에서 열어 둔 카테고리 하나와 그 바로 밑.
+ *
+ * [canOpenChildren] 가 false 면 밑이 마지막 단계라 더 들어갈 수 없다.
+ */
+data class OpenCategory(
+    val category: CategoryEntity,
+    val children: List<CategoryEntity>,
+    val childCounts: Map<Long, Int>,
+    val canOpenChildren: Boolean,
 )
 
 data class CategoryManagerUiState(
@@ -56,8 +71,8 @@ class CategoryManagerViewModel(
     private val _type = MutableStateFlow(TransactionType.EXPENSE)
     val type: StateFlow<TransactionType> = _type.asStateFlow()
 
-    /** 열어 둔 대분류. null 이면 대분류 목록을 보는 중이다. */
-    private val _openParentId = MutableStateFlow<Long?>(null)
+    /** 들어가 있는 길(맨 위부터 id). 비어 있으면 맨 위 목록을 보는 중이다. */
+    private val _openPath = MutableStateFlow<List<Long>>(emptyList())
 
     private val _editTarget = MutableStateFlow<CategoryEditTarget?>(null)
     val editTarget: StateFlow<CategoryEditTarget?> = _editTarget.asStateFlow()
@@ -81,14 +96,12 @@ class CategoryManagerViewModel(
         )
 
     /**
-     * 열어 둔 대분류.
+     * 열어 둔 카테고리.
      *
-     * 목록에서 찾아 쓰므로, 그 대분류가 지워지면 자연히 null 이 되어 대분류 목록으로 돌아온다.
+     * 목록에서 찾아 쓰므로, 그 카테고리가 지워지면 자연히 null 이 되어 맨 위 목록으로 돌아온다.
      */
-    val openParent: StateFlow<CategoryNode?> =
-        combine(state, _openParentId) { uiState, id ->
-            uiState.nodes.firstOrNull { it.category.id == id }
-        }.stateIn(
+    val openParent: StateFlow<OpenCategory?> =
+        combine(state, _openPath) { uiState, path -> resolve(uiState.nodes, path) }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = null,
@@ -105,22 +118,23 @@ class CategoryManagerViewModel(
 
     fun selectType(type: TransactionType) {
         _type.value = type
-        // 종류가 바뀌면 카테고리 목록 자체가 달라지므로 열어 둔 대분류도 닫는다.
-        _openParentId.value = null
+        // 종류가 바뀌면 카테고리 목록 자체가 달라지므로 열어 둔 것도 닫는다.
+        _openPath.value = emptyList()
         stopReorder()
     }
 
     fun openParent(categoryId: Long) {
-        _openParentId.value = categoryId
+        if (_openPath.value.size < CategoryEntity.MAX_DEPTH - 1) _openPath.value = _openPath.value + categoryId
         stopReorder()
     }
 
+    /** 한 단계 위로. */
     fun closeParent() {
-        _openParentId.value = null
+        _openPath.value = _openPath.value.dropLast(1)
         stopReorder()
     }
 
-    /** 지금 보고 있는 목록(대분류 목록이거나 열어 둔 대분류의 소분류)의 순서를 바꾸기 시작한다. */
+    /** 지금 보고 있는 목록(맨 위 목록이거나 열어 둔 카테고리의 바로 밑)의 순서를 바꾸기 시작한다. */
     fun startReorder() {
         val parent = openParent.value
         _reorderDraft.value = parent?.children ?: state.value.nodes.map { it.category }
@@ -181,20 +195,13 @@ class CategoryManagerViewModel(
     /**
      * 삭제 준비. 옮길 것이 있으면 후보를 함께 담는다.
      *
-     * 대분류는 다른 '대분류' 로만 옮길 수 있다. 소분류 밑에 소분류를 두면 3뎁스가 된다.
-     * 소분류는 자기 자신만 빼고 어디로든 갈 수 있다.
+     * 밑 카테고리는 옮길 곳 밑으로 통째로 붙는다. 붙였을 때 [CategoryEntity.MAX_DEPTH] 를 넘는 곳은 후보에서 뺀다.
+     * 자기 자신과 자기 밑도 뺀다(자기 밑으로 옮기면 지우는 순간 같이 사라진다).
      */
     fun startDelete(category: CategoryEntity) {
         viewModelScope.launch {
             val usage = repository.categoryUsage(category.id)
-            val all = state.value.nodes
-            val candidates = if (!usage.needsReassign) {
-                emptyList()
-            } else if (category.isTopLevel) {
-                all.map { it.category }.filter { it.id != category.id }
-            } else {
-                all.flatMap { listOf(it.category) + it.children }.filter { it.id != category.id }
-            }
+            val candidates = if (usage.needsReassign) deleteCandidates(state.value.nodes, category.id) else emptyList()
             _deleteTarget.value = DeleteTarget(category, usage, candidates)
         }
     }
@@ -216,6 +223,52 @@ class CategoryManagerViewModel(
     }
 
     companion object {
+        /** [path] 를 따라 들어간 카테고리. 중간이 사라졌으면 갈 수 있는 데까지만. */
+        internal fun resolve(nodes: List<CategoryNode>, path: List<Long>): OpenCategory? {
+            val node = nodes.firstOrNull { it.category.id == path.firstOrNull() } ?: return null
+            val child = path.getOrNull(1)?.let { id -> node.children.firstOrNull { it.id == id } }
+            return if (child == null) {
+                OpenCategory(
+                    category = node.category,
+                    children = node.children,
+                    childCounts = node.children.associate { it.id to node.childrenOf(it.id).size },
+                    canOpenChildren = true,
+                )
+            } else {
+                OpenCategory(child, node.childrenOf(child.id), emptyMap(), canOpenChildren = false)
+            }
+        }
+
+        internal fun deleteCandidates(nodes: List<CategoryNode>, deletingId: Long): List<DeleteCandidate> {
+            // (카테고리, 깊이 0..2, 위 단계 이름)
+            val all = nodes.flatMap { node ->
+                listOf(Triple(node.category, 0, null as String?)) + node.children.flatMap { child ->
+                    listOf(Triple(child, 1, node.category.name)) +
+                        node.childrenOf(child.id).map { Triple(it, 2, "${node.category.name} › ${child.name}") }
+                }
+            }
+            val node = nodes.firstOrNull { n -> n.category.id == deletingId || n.descendants.any { it.id == deletingId } }
+                ?: return emptyList()
+            // 지우는 것 밑으로 몇 단계가 있나. 그만큼 옮길 곳 밑에 자리가 있어야 한다.
+            val below: Set<Long>
+            val height: Int
+            if (node.category.id == deletingId) {
+                below = node.descendants.map { it.id }.toSet()
+                height = when {
+                    node.children.any { node.childrenOf(it.id).isNotEmpty() } -> 2
+                    node.hasChildren -> 1
+                    else -> 0
+                }
+            } else {
+                val grand = node.childrenOf(deletingId)
+                below = grand.map { it.id }.toSet()
+                height = if (grand.isEmpty()) 0 else 1
+            }
+            return all
+                .filter { (c, depth, _) -> c.id != deletingId && c.id !in below && depth + height < CategoryEntity.MAX_DEPTH }
+                .map { (c, _, path) -> DeleteCandidate(c, path) }
+        }
+
         fun factory(): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 CategoryManagerViewModel(repository = appContainer().ledgerRepository)

@@ -127,7 +127,7 @@ interface AccountDao {
      * 그래서 [from] 부터 날마다 더해 두고, 자산별 주기로 묶는 건 저장소가 맡는다.
      *
      * 어떤 돈을 실적으로 치는지는 여기서 정한다. 지출은 더하고 환불(수입)은 빼며,
-     * 하나씩 뺀 내역과 뺄 카테고리(소분류면 그 대분류가 빠진 경우도)에 붙은 것은 세지 않는다.
+     * 하나씩 뺀 내역과 뺄 카테고리(위 단계가 빠진 경우도)에 붙은 것은 세지 않는다.
      */
     @Query(
         """
@@ -137,6 +137,7 @@ interface AccountDao {
         FROM transactions AS t
         JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN categories AS c ON c.id = t.category_id
+        LEFT JOIN categories AS p ON p.id = c.parent_id
         WHERE a.performance_target IS NOT NULL
           AND t.type IN ('EXPENSE', 'INCOME')
           AND t.date_epoch_day >= :from
@@ -144,7 +145,7 @@ interface AccountDao {
           AND NOT EXISTS (
               SELECT 1 FROM account_performance_exclusions AS e
               WHERE e.account_id = a.id
-                AND (e.category_id = t.category_id OR e.category_id = c.parent_id)
+                AND e.category_id IN (t.category_id, c.parent_id, p.parent_id)
           )
         GROUP BY t.account_id, t.date_epoch_day
         """
@@ -196,7 +197,8 @@ interface AccountDao {
     }
 
     /**
-     * 그 가계부에서 쓴 자산과, 어느 가계부에서도 안 쓴 자산. 자산 탭을 가계부별로 볼 때 고른다.
+     * 그 가계부에서 쓴 자산과, 그 가계부에서 만든 자산. 자산 탭을 가계부별로 볼 때 고른다.
+     * 거래가 없는 자산까지 모든 가계부에 보이면 다른 가계부 것이 섞여 보인다.
      */
     @Query(
         """
@@ -204,12 +206,14 @@ interface AccountDao {
         UNION SELECT to_account_id FROM transactions WHERE book_id = :bookId AND to_account_id IS NOT NULL
         UNION SELECT account_id FROM recurring WHERE book_id = :bookId
         UNION SELECT to_account_id FROM recurring WHERE book_id = :bookId AND to_account_id IS NOT NULL
-        UNION SELECT a.id FROM accounts AS a
-              WHERE NOT EXISTS (SELECT 1 FROM transactions AS t WHERE t.account_id = a.id OR t.to_account_id = a.id)
-                AND NOT EXISTS (SELECT 1 FROM recurring AS r WHERE r.account_id = a.id OR r.to_account_id = a.id)
+        UNION SELECT id FROM accounts WHERE book_id = :bookId
         """
     )
     fun observeIdsUsedIn(bookId: Long): Flow<List<Long>>
+
+    /** 가계부를 지울 때 그 가계부에서 만든 자산을 남는 가계부로 넘긴다. */
+    @Query("UPDATE accounts SET book_id = :toBookId WHERE book_id = :fromBookId")
+    suspend fun moveBook(fromBookId: Long, toBookId: Long)
 
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun findById(id: Long): AccountEntity?

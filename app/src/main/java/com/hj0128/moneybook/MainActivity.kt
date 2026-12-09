@@ -49,7 +49,6 @@ class MainActivity : FragmentActivity() {
      */
     override fun onStart() {
         super.onStart()
-        (application as MoneyBookApp).container.appLock.onForeground()
         lifecycleScope.launch {
             (application as MoneyBookApp).container.ledgerRepository.applyRecurring()
         }

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -34,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -96,11 +100,7 @@ fun LedgerScreen(
                 title = {
                     Column {
                         if (currentBook != null) {
-                            BookChip(
-                                book = currentBook,
-                                onClick = { choosingBook = true },
-                                modifier = Modifier.padding(start = Spacing.s),
-                            )
+                            BookChip(book = currentBook, onClick = { choosingBook = true })
                         }
                         PeriodSelector(
                             // 한 해를 통째로 보는 중이면 제목도 연도만 쓴다. 화살표 보폭과 같은 기준이다.
@@ -201,7 +201,18 @@ private fun PeriodSelector(
     compact: Boolean = false,
 ) {
     var direction by remember { mutableIntStateOf(1) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
+    // ‹ 날짜 › 순서. 날짜 폭이 달마다 바뀌면 › 가 손가락 밑에서 움직이니, 가장 긴 달 이름 폭은 늘 잡아 둔다.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val minWidth = remember(style, density) {
+        with(density) { measurer.measure("0000년 00월", style).size.width.toDp() }
+    }
+    // ‹ 는 버튼 안쪽 여백만큼 당겨, 화살표 모양이 자산·더보기 탭 제목과 같은 선에서 시작하게 한다.
+    Row(
+        modifier = Modifier.offset(x = -ChevronInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         IconButton(onClick = { direction = -1; onPrevious() }) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "이전")
         }
@@ -211,16 +222,18 @@ private fun PeriodSelector(
                 (slideInHorizontally { it / 3 * direction } + fadeIn()) togetherWith
                     (slideOutHorizontally { -it / 3 * direction } + fadeOut())
             },
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.widthIn(min = minWidth),
             label = "period",
         ) { text ->
-            Text(
-                text = text,
-                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-            )
+            Text(text = text, style = style, maxLines = 1)
         }
         IconButton(onClick = { direction = 1; onNext() }) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "다음")
         }
     }
 }
+
+/** 48dp 버튼 안에서 ‹ 모양이 시작하기까지의 여백. */
+private val ChevronInset = 20.dp
+

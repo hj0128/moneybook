@@ -163,6 +163,7 @@ class BackupManager(
         type.label,
         amount.toString(),
         parentName.orEmpty(),
+        middleName.orEmpty(),
         childName.orEmpty(),
         accountName.orEmpty(),
         toAccountName.orEmpty(),
@@ -182,7 +183,7 @@ class BackupManager(
         }
 
     private companion object {
-        val CSV_HEADER = listOf("날짜", "구분", "금액", "대분류", "소분류", "결제수단", "입금 자산", "거래처", "메모", "나눈 결제")
+        val CSV_HEADER = listOf("날짜", "구분", "금액", "대분류", "중분류", "소분류", "결제수단", "입금 자산", "거래처", "메모", "나눈 결제")
         val REQUIRED_TABLES = listOf("transactions", "categories", "accounts")
         const val STAGED_NAME = "restore-staged.db"
     }

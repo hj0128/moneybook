@@ -1,7 +1,10 @@
 package com.hj0128.moneybook.data.prefs
 
+import android.content.BroadcastReceiver
 import android.content.Context
-import android.os.SystemClock
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -23,8 +26,8 @@ private val Context.lockStore: DataStore<Preferences> by preferencesDataStore(na
  * 앱 잠금. 4자리 비밀번호와, 켜면 지문으로도 푼다.
  *
  * 비밀번호는 그대로 두지 않고 소금을 친 해시만 둔다. 가계부 데이터 파일과도 따로 두어 백업 파일에 섞이지 않는다.
- * 잠금은 앱을 새로 켰을 때, 그리고 [GRACE_MILLIS] 넘게 밖에 있다 돌아왔을 때 건다.
- * 바로 돌아오면 잠그지 않는다. 백업 파일을 고르러 잠깐 나갔다 오거나 가계부를 바꿔 화면을 다시 띄울 때마다 묻지 않으려는 것이다.
+ * 잠금은 앱을 새로 켰을 때, 앱이 화면에서 사라졌을 때(다른 앱으로 가거나 폰 화면이 꺼질 때) 건다.
+ * 잠깐 나갔다 와도 예외 없이 다시 묻는다.
  */
 class AppLockRepository(context: Context) {
 
@@ -39,18 +42,23 @@ class AppLockRepository(context: Context) {
     /** 지금 잠겨 있는지. 잠금을 안 쓰면 늘 false 로 본다(화면 쪽에서 [enabled] 와 함께 본다). */
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
 
-    private var backgroundAt: Long? = null
-
-    /** 앱이 화면에서 사라졌다. */
-    fun onBackground() {
-        backgroundAt = SystemClock.elapsedRealtime()
+    init {
+        // 폰을 잠갔다 풀면 앱도 잠겨 있어야 한다. 화면이 꺼지는 순간 잠근다(그동안 앱은 안 보인다).
+        ContextCompat.registerReceiver(
+            context.applicationContext,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    _locked.value = true
+                }
+            },
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
-    /** 앱이 다시 보인다. 오래 나가 있었으면 잠근다. */
-    fun onForeground() {
-        val since = backgroundAt ?: return
-        backgroundAt = null
-        if (SystemClock.elapsedRealtime() - since >= GRACE_MILLIS) _locked.value = true
+    /** 앱이 화면에서 사라졌다. 돌아오면 바로 묻는다. */
+    fun onBackground() {
+        _locked.value = true
     }
 
     suspend fun unlock(pin: String): Boolean {
@@ -101,7 +109,6 @@ class AppLockRepository(context: Context) {
 
     companion object {
         const val PIN_LENGTH = 4
-        const val GRACE_MILLIS = 30_000L
         private val KEY_HASH = stringPreferencesKey("pin_hash")
         private val KEY_SALT = stringPreferencesKey("pin_salt")
         private val KEY_BIOMETRIC = booleanPreferencesKey("biometric")

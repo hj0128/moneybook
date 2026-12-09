@@ -67,7 +67,8 @@ import com.hj0128.moneybook.util.formatWon
 import java.time.YearMonth
 
 /**
- * 예산. 대분류 지출 카테고리마다 매월이나 매년 예산을 정하고, 얼마나 썼는지 본다.
+ * 예산. 지출 카테고리마다(어느 단계든) 매월이나 매년 예산을 정하고, 얼마나 썼는지 본다.
+ * 위 단계에 직접 정하지 않으면 밑 단계 예산의 합이 그 예산이 된다.
  * 매년 예산은 그 해 1월부터 보고 있는 달 말일까지 쓴 돈과 견준다.
  *
  * 모든 카테고리를 늘어놓고 예산이 없는 것도 보여준다. 예산을 정하는 곳이 여기라서
@@ -107,7 +108,7 @@ fun BudgetScreen(
                 BudgetRowItem(row = row, month = month, onClick = { editing = row })
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 38.dp),
+                    modifier = Modifier.padding(start = 38.dp + BudgetIndent * row.depth),
                 )
             }
         }
@@ -200,7 +201,7 @@ private fun BudgetRowItem(row: BudgetRow, month: YearMonth, onClick: () -> Unit)
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "${row.category.name} 예산 정하기", onClick = onClick)
-            .padding(horizontal = Spacing.l, vertical = Spacing.m),
+            .padding(start = Spacing.l + BudgetIndent * row.depth, end = Spacing.l, top = Spacing.m, bottom = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -210,18 +211,49 @@ private fun BudgetRowItem(row: BudgetRow, month: YearMonth, onClick: () -> Unit)
                 .background(color),
         )
         Spacer(Modifier.width(Spacing.m))
-        // 예산이 없는 카테고리도 0원으로 같은 모양에 그린다. 줄마다 모양이 다르면 훑어보기 어렵다.
+        // 맨 위 카테고리는 예산이 없어도 0원으로 같은 모양에 그린다. 줄마다 모양이 다르면 훑어보기 어렵다.
         // 위에 달이 이미 적혀 있어 매월 줄에는 "11월"을 다시 붙이지 않는다. 매년 줄만 기간이 달라 적는다.
-        UsageGauge(
-            periodLabel = if (row.period == PeriodUnit.YEAR) yearWord(month.year) else "",
-            used = row.spent,
-            limit = row.amount ?: 0L,
-            color = color,
-            name = row.category.name,
-            modifier = Modifier.weight(1f),
-        )
+        if (row.depth > 0 && row.budget == null) {
+            // 밑 단계는 예산을 안 정해도 된다(위 예산 안에서 쓰면 된다). 0원 예산으로 그리면 쓴 만큼 "초과"로 보여 틀린 말이 된다.
+            Text(
+                text = row.category.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = row.spent.formatWon(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            return@Row
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            UsageGauge(
+                periodLabel = listOfNotNull(
+                    yearWord(month.year).takeIf { row.period == PeriodUnit.YEAR },
+                    // 직접 정한 게 아니라 밑 단계를 더한 금액이다.
+                    "하위 합".takeIf { row.derived },
+                ).joinToString(" "),
+                used = row.spent,
+                limit = row.amount ?: 0L,
+                color = color,
+                name = row.category.name,
+            )
+            row.unallocated?.takeIf { it != 0L }?.let { left ->
+                Text(
+                    text = if (left > 0) "미배분 ${left.formatWon()}" else "배분 초과 ${(-left).formatWon()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (left > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = Spacing.xxs),
+                )
+            }
+        }
     }
 }
+
+/** 밑 단계 들여쓰기 한 칸. */
+private val BudgetIndent = 20.dp
 
 /**
  * 예산 금액과 주기 적기. 칸에는 지금 이 달에 적용되는 금액(대개 지난달에 정한 것)이 미리 들어 있다.
@@ -234,7 +266,8 @@ private fun BudgetDialog(
     onSave: (Long?, PeriodUnit) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by remember { mutableStateOf(row.amount?.toString().orEmpty()) }
+    // 밑 단계를 더한 금액은 미리 채우지 않는다. 그대로 저장하면 직접 정한 것으로 굳는다.
+    var text by remember { mutableStateOf(row.amount?.takeIf { !row.derived }?.toString().orEmpty()) }
     var period by remember { mutableStateOf(row.period) }
     val focusRequester = remember { FocusRequester() }
     // 예산을 적으러 누른 것이니 바로 칠 수 있게 한다.
@@ -301,7 +334,7 @@ private fun BudgetDialog(
         },
         dismissButton = {
             Row {
-                if (row.budget != null) {
+                if (row.budget != null && !row.derived) {
                     TextButton(onClick = { onSave(null, period) }) { Text("예산 없애기") }
                 }
                 TextButton(onClick = onDismiss) { Text("취소") }

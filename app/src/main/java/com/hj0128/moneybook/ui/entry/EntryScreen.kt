@@ -1,5 +1,14 @@
 package com.hj0128.moneybook.ui.entry
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -214,7 +223,13 @@ fun EntryScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                // 폰 키보드가 뜨면 그 위로 저장 버튼까지 올린다.
+                .imePadding(),
+        ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -400,14 +415,14 @@ fun EntryScreen(
                 Spacer(Modifier.height(Spacing.l))
             }
 
-            // 키패드는 금액을 누를 때만. 저장은 키패드와 무관하게 항상 손에 닿아야 한다.
+            // 금액을 누르면 폰의 숫자 키보드가 뜬다. 저장은 키보드 바로 위에 붙어 늘 손에 닿는다.
             if (state.keypadVisible) {
-                Keypad(
-                    onDigit = viewModel::appendDigit,
-                    onZeros = viewModel::appendZeros,
-                    onBackspace = viewModel::deleteLastDigit,
-                    onClear = viewModel::clearAmount,
-                    onClose = viewModel::hideKeypad,
+                SystemNumberInput(
+                    text = with(viewModel) { state.targetText },
+                    target = state.keypadTarget,
+                    onChange = viewModel::setTargetAmount,
+                    // 키보드의 완료를 누르면 키보드도 함께 내린다.
+                    onClose = dismissInputs,
                 )
             }
             SaveBar(onSave = viewModel::save, enabled = state.canSave)
@@ -978,7 +993,7 @@ private fun CategoryPickerSheet(
     // 펼칠 수 있는 건 소분류가 있는 대분류뿐이다.
     var focusedId by remember {
         mutableStateOf(
-            nodes.firstOrNull { node -> node.hasChildren && node.children.any { it.id == selectedId } }
+            nodes.firstOrNull { node -> node.hasChildren && node.selectable.any { it.id == selectedId } }
                 ?.category?.id
                 ?: nodes.firstOrNull { it.hasChildren }?.category?.id
         )
@@ -1019,11 +1034,25 @@ private fun CategoryPickerSheet(
                         .padding(vertical = Spacing.s),
                 ) {
                     focused?.children?.forEach { category ->
-                        CategoryOption(
-                            category = category,
-                            selected = category.id == selectedId,
-                            onClick = { onPick(category.id) },
-                        )
+                        val grandchildren = focused.childrenOf(category.id)
+                        if (grandchildren.isEmpty()) {
+                            CategoryOption(
+                                category = category,
+                                selected = category.id == selectedId,
+                                onClick = { onPick(category.id) },
+                            )
+                        } else {
+                            // 세 번째 단계가 있으면 두 번째 단계는 소제목이고, 그 밑을 고른다.
+                            CategoryGroupLabel(category.name)
+                            grandchildren.forEach { leaf ->
+                                CategoryOption(
+                                    category = leaf,
+                                    selected = leaf.id == selectedId,
+                                    onClick = { onPick(leaf.id) },
+                                    indented = true,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1096,18 +1125,32 @@ private fun ParentItem(
     }
 }
 
+/** 오른쪽 칸의 소제목. 세 단계 카테고리의 가운데 단계(생활비 > **식비** > 마트). 누르지 않는다. */
+@Composable
+private fun CategoryGroupLabel(name: String) {
+    Text(
+        text = name,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        // 점과 같은 자리에서 시작한다. 밑의 세 번째 단계는 한 칸 더 들어간다.
+        modifier = Modifier.padding(start = Spacing.m + Spacing.m, end = Spacing.m, top = Spacing.m, bottom = Spacing.xxs),
+    )
+}
+
 /** 오른쪽에서 실제로 고르는 한 줄. 누르면 바로 골라지고 시트가 닫힌다. */
 @Composable
 private fun CategoryOption(
     category: CategoryEntity,
     selected: Boolean,
     onClick: () -> Unit,
+    /** 세 번째 단계. 소제목 밑에 들여 써서, 소제목이 없는 바로 아래 단계와 섞여 보이지 않게 한다. */
+    indented: Boolean = false,
 ) {
     val color = Color(category.colorArgb)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.m, vertical = Spacing.xxs)
+            .padding(start = if (indented) Spacing.m + Spacing.l else Spacing.m, end = Spacing.m, top = Spacing.xxs, bottom = Spacing.xxs)
             .clip(MaterialTheme.shapes.medium)
             .background(if (selected) color.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(onClick = onClick)
@@ -1646,95 +1689,42 @@ private fun SaveBar(onSave: () -> Unit, enabled: Boolean) {
 }
 
 /**
- * 숫자 키패드.
+ * 금액 입력용 폰 숫자 키보드.
  *
- * 가계부에서 가장 자주 쓰는 화면이므로 시스템 키보드 대신 큰 버튼을 직접 그린다.
- * (시스템 키보드는 뜨고 지는 사이 화면이 흔들리고, 숫자 외 키가 섞여 오입력이 난다.)
+ * 보이는 금액은 위의 큰 숫자(콤마, "원")가 그대로 맡고, 이 칸은 숫자 키보드를 띄워 글자만 받는다.
+ * 키보드 종류를 숫자로 정해 두어 한글·영어 자판이 먼저 뜨지 않는다. 커서는 늘 끝이다.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Keypad(
-    onDigit: (Char) -> Unit,
-    onZeros: (Int) -> Unit,
-    onBackspace: () -> Unit,
-    onClear: () -> Unit,
+private fun SystemNumberInput(
+    text: String,
+    /** 어느 칸을 고치는지(총액이면 null). 바뀌면 키보드를 다시 붙인다. */
+    target: Int?,
+    onChange: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    Surface(tonalElevation = 2.dp) {
-        Column(modifier = Modifier.padding(Spacing.s)) {
-            listOf("123", "456", "789").forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    row.forEach { digit ->
-                        KeypadKey(text = digit.toString(), modifier = Modifier.weight(1f)) {
-                            onDigit(digit)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(Spacing.xs))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                KeypadKey(text = "000", modifier = Modifier.weight(1f)) { onZeros(3) }
-                KeypadKey(text = "0", modifier = Modifier.weight(1f)) { onDigit('0') }
-                KeypadKey(
-                    text = null,
-                    modifier = Modifier.weight(1f),
-                    onLongClick = onClear,
-                    onClick = onBackspace,
-                )
-            }
-            // 접기는 엄지가 닿는 맨 아래에 둔다. 키 한 줄보다 낮게 해서 숫자 키와 헷갈리지 않게 한다.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.xs)
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable(onClickLabel = "키패드 닫기", onClick = onClose)
-                    .padding(vertical = Spacing.s),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "닫기",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    BasicTextField(
+        value = TextFieldValue(text, TextRange(text.length)),
+        onValueChange = { onChange(it.text) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onClose() }),
+        modifier = Modifier
+            .size(1.dp)
+            .alpha(0f)
+            .focusRequester(focusRequester),
+    )
+    LaunchedEffect(target) {
+        focusRequester.requestFocus()
+        keyboard?.show()
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun KeypadKey(
-    text: String?,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                // 지우기 키는 길게 누르면 전체 삭제
-                onLongClickLabel = "전체 지우기",
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (text != null) {
-            Text(text, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
-        } else {
-            Icon(
-                Icons.AutoMirrored.Rounded.Backspace,
-                contentDescription = "한 자리 지우기",
-            )
-        }
+    // 키보드를 뒤로가기나 키보드의 ⌄ 로 내리면 금액 고치기도 끝난 것이다.
+    val imeVisible = WindowInsets.isImeVisible
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) shown = true else if (shown) onClose()
     }
 }
 

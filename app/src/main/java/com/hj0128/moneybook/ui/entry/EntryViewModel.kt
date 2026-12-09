@@ -395,6 +395,14 @@ class EntryViewModel(
         repeat(count) { appendDigit('0') }
     }
 
+    /** 폰 숫자 키보드로 친 글자를 그대로 받는다. 숫자만 남기고 앞의 0 은 버린다. */
+    fun setTargetAmount(input: String) {
+        editTargetText { text ->
+            val next = input.filter { it.isDigit() }.trimStart('0')
+            if (next.length > MAX_AMOUNT_DIGITS) text else next
+        }
+    }
+
     fun deleteLastDigit() {
         editTargetText { it.dropLast(1) }
     }
@@ -418,7 +426,7 @@ class EntryViewModel(
         }
     }
 
-    private val EntryUiState.targetText: String
+    internal val EntryUiState.targetText: String
         get() = keypadTarget?.let { parts.getOrNull(it)?.amountText } ?: amountText
 
     // ---- 나눠서 입력 ----
@@ -776,6 +784,12 @@ internal fun List<CategoryNode>.findSelected(categoryId: Long?): SelectedCategor
         if (node.category.id == categoryId) return SelectedCategory(node.category, null)
         node.children.firstOrNull { it.id == categoryId }?.let { child ->
             return SelectedCategory(child, node.category.name)
+        }
+        // 세 번째 단계는 바로 위(두 번째 단계) 이름을 함께 쓴다. "식비 › 마트"
+        node.children.forEach { child ->
+            node.childrenOf(child.id).firstOrNull { it.id == categoryId }?.let { leaf ->
+                return SelectedCategory(leaf, child.name)
+            }
         }
     }
     return null

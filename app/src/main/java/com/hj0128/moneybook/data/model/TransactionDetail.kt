@@ -64,11 +64,11 @@ data class TransactionDetail(
      * 조건에 따라 첫 줄이 "카테고리 | 결제수단"이 되었다가 "결제수단"만 되면
      * 두 번째 값이 무엇인지 매번 다시 읽어야 한다.
      *
-     * 이체만 예외다. 카테고리가 없고 두 자산은 이미 제목("현금 → 은행 계좌")에 있다.
+     * 이체는 카테고리 자리에 "이체"라고 쓴다. 두 자산은 이미 제목("현금 → 은행 계좌")에 있다.
      */
     val subtitle: String
         get() = if (type == TransactionType.TRANSFER) {
-            ""
+            TransactionType.TRANSFER.label
         } else {
             listOfNotNull(categoryName ?: "미분류", accountName).joinToString(" | ") +
                 // 실적 막대의 숫자가 왜 합계보다 작은지 목록에서 바로 알 수 있게.

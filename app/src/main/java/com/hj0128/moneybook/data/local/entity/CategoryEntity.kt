@@ -10,7 +10,8 @@ import com.hj0128.moneybook.data.model.TransactionType
 /**
  * 카테고리(식비, 교통, 월급 ...). 수입용/지출용이 구분된다.
  *
- * 대분류 아래에 소분류를 둘 수 있다(식비 > 마트/외식/편의점). 2뎁스까지만 쓴다.
+ * 카테고리 밑에 카테고리를 둘 수 있다(생활비 > 식비 > 마트). [MAX_DEPTH] 단계까지만 쓴다.
+ * 집계 쿼리가 부모·조부모를 조인으로 따라가므로 이보다 깊으면 합계에서 빠진다.
  *
  * 거래는 대분류에도 소분류에도 붙을 수 있고, 집계할 때만 부모로 합친다.
  * 소분류를 강제하면 쪼갤 생각이 없는 카테고리까지 "식비 > 기타" 식으로
@@ -44,4 +45,8 @@ data class CategoryEntity(
     val parentId: Long? = null,
 ) {
     val isTopLevel: Boolean get() = parentId == null
+
+    companion object {
+        const val MAX_DEPTH = 3
+    }
 }

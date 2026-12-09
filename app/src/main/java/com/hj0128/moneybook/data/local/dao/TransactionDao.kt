@@ -130,27 +130,25 @@ interface TransactionDao {
     /**
      * 카테고리별 탭용. 이체는 category_id 가 없어 INNER JOIN 에서 자연히 빠진다.
      *
-     * 소분류에 붙은 거래는 부모 대분류로 합친다(식비/마트 + 식비/외식 -> 식비).
-     * 대분류에 직접 붙은 거래는 부모가 없으므로 자기 자신으로 묶인다.
+     * 아래 단계에 붙은 거래는 맨 위 단계로 합친다(생활비 > 식비 > 마트 -> 생활비). 카테고리는 3단계까지다.
+     * 맨 위에 직접 붙은 거래는 부모가 없으므로 자기 자신으로 묶인다.
      */
     @Query(
         """
-        SELECT COALESCE(p.id, c.id) AS category_id,
-               COALESCE(p.name, c.name) AS name,
-               COALESCE(p.color_argb, c.color_argb) AS color_argb,
+        SELECT COALESCE(g.id, p.id, c.id) AS category_id,
+               COALESCE(g.name, p.name, c.name) AS name,
+               COALESCE(g.color_argb, p.color_argb, c.color_argb) AS color_argb,
                SUM(t.amount) AS total,
                COUNT(t.id) AS entry_count,
-               COALESCE(p.sort_order, c.sort_order) AS sort_order
+               COALESCE(g.sort_order, p.sort_order, c.sort_order) AS sort_order
         FROM transactions AS t
         INNER JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN categories AS p ON p.id = c.parent_id
+        LEFT JOIN categories AS g ON g.id = p.parent_id
         WHERE t.book_id = :bookId
           AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
-        GROUP BY COALESCE(p.id, c.id),
-                 COALESCE(p.name, c.name),
-                 COALESCE(p.color_argb, c.color_argb),
-                 COALESCE(p.sort_order, c.sort_order)
+        GROUP BY COALESCE(g.id, p.id, c.id)
         ORDER BY total DESC
         """
     )
@@ -161,12 +159,7 @@ interface TransactionDao {
         endEpochDay: Long,
     ): Flow<List<CategoryTotal>>
 
-    /**
-     * 카테고리 상세의 소분류 breakdown.
-     *
-     * 대분류에 직접 붙은 거래도 한 줄로 함께 나온다(그 대분류 이름 그대로).
-     * 소분류를 안 만든 카테고리면 결과가 한 줄뿐이라 화면에서 감춘다.
-     */
+    /** 카테고리마다(합치지 않고) 그 기간 합계. 예산이 단계마다 걸려 있어 위로 더하는 건 화면 쪽이 한다. */
     @Query(
         """
         SELECT c.id AS category_id,
@@ -178,9 +171,39 @@ interface TransactionDao {
         FROM transactions AS t
         INNER JOIN categories AS c ON c.id = t.category_id
         WHERE t.book_id = :bookId
-          AND (t.category_id = :categoryId OR c.parent_id = :categoryId)
+          AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
-        GROUP BY c.id, c.name, c.color_argb, c.sort_order
+        GROUP BY c.id
+        """
+    )
+    fun observeOwnCategoryTotals(
+        bookId: Long,
+        type: TransactionType,
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<CategoryTotal>>
+
+    /**
+     * 카테고리 상세의 한 단계 아래 breakdown. 두 단계 아래(손자)에 붙은 거래는 그 부모 줄로 합친다.
+     *
+     * 이 카테고리에 직접 붙은 거래도 한 줄로 함께 나온다(그 카테고리 이름 그대로).
+     * 아래 단계를 안 만든 카테고리면 결과가 한 줄뿐이라 화면에서 감춘다.
+     */
+    @Query(
+        """
+        SELECT CASE WHEN p.parent_id = :categoryId THEN p.id ELSE c.id END AS category_id,
+               CASE WHEN p.parent_id = :categoryId THEN p.name ELSE c.name END AS name,
+               CASE WHEN p.parent_id = :categoryId THEN p.color_argb ELSE c.color_argb END AS color_argb,
+               SUM(t.amount) AS total,
+               COUNT(t.id) AS entry_count,
+               CASE WHEN p.parent_id = :categoryId THEN p.sort_order ELSE c.sort_order END AS sort_order
+        FROM transactions AS t
+        INNER JOIN categories AS c ON c.id = t.category_id
+        LEFT JOIN categories AS p ON p.id = c.parent_id
+        WHERE t.book_id = :bookId
+          AND (t.category_id = :categoryId OR c.parent_id = :categoryId OR p.parent_id = :categoryId)
+          AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
+        GROUP BY CASE WHEN p.parent_id = :categoryId THEN p.id ELSE c.id END
         ORDER BY total DESC
         """
     )
@@ -194,7 +217,7 @@ interface TransactionDao {
     /**
      * 카테고리 상세용. 한 카테고리의 기간 내 내역만 최신순으로.
      *
-     * 대분류를 열면 그 아래 소분류에 붙은 거래까지 함께 나온다.
+     * 위 단계를 열면 그 아래 단계(두 단계 아래까지)에 붙은 거래까지 함께 나온다.
      * 카테고리는 그 자체로 수입용/지출용이 정해져 있어 type 조건이 따로 필요 없다.
      * 이체는 category_id 가 null 이라 여기에도 걸리지 않는다.
      */
@@ -218,10 +241,11 @@ interface TransactionDao {
                t.discount AS discount
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
+        LEFT JOIN categories AS p ON p.id = c.parent_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
         WHERE t.book_id = :bookId
-          AND (t.category_id = :categoryId OR c.parent_id = :categoryId)
+          AND (t.category_id = :categoryId OR c.parent_id = :categoryId OR p.parent_id = :categoryId)
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
         ORDER BY t.date_epoch_day DESC, t.created_at DESC
         """
@@ -369,25 +393,26 @@ interface TransactionDao {
     /**
      * 결제수단 상세의 카테고리별 소계("복지포인트로 무엇을 샀나").
      *
-     * 소분류는 대분류로 합친다. 카테고리가 빠진 거래도 미분류 한 줄로 넣는다.
+     * 아래 단계는 맨 위 단계로 합친다. 카테고리가 빠진 거래도 미분류 한 줄로 넣는다.
      * 빼면 이 소계의 합이 위 합계와 어긋난다. 미분류의 id 는 실제 id 와 겹치지 않게 -1 이다.
      */
     @Query(
         """
-        SELECT COALESCE(p.id, c.id, -1) AS category_id,
-               COALESCE(p.name, c.name, '미분류') AS name,
-               COALESCE(p.color_argb, c.color_argb, -7303024) AS color_argb,
+        SELECT COALESCE(g.id, p.id, c.id, -1) AS category_id,
+               COALESCE(g.name, p.name, c.name, '미분류') AS name,
+               COALESCE(g.color_argb, p.color_argb, c.color_argb, -7303024) AS color_argb,
                SUM(t.amount) AS total,
                COUNT(t.id) AS entry_count,
-               COALESCE(p.sort_order, c.sort_order, 2147483647) AS sort_order
+               COALESCE(g.sort_order, p.sort_order, c.sort_order, 2147483647) AS sort_order
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN categories AS p ON p.id = c.parent_id
+        LEFT JOIN categories AS g ON g.id = p.parent_id
         WHERE t.book_id = :bookId
           AND t.account_id = :accountId
           AND t.type = :type
           AND t.date_epoch_day BETWEEN :startEpochDay AND :endEpochDay
-        GROUP BY COALESCE(p.id, c.id, -1)
+        GROUP BY COALESCE(g.id, p.id, c.id, -1)
         ORDER BY total DESC
         """
     )
@@ -455,10 +480,13 @@ interface TransactionDao {
                t.recurring_id AS recurring_id,
                t.discount AS discount,
                p.name AS parent_category_name,
-               c.parent_id AS parent_category_id
+               c.parent_id AS parent_category_id,
+               p.parent_id AS grand_category_id,
+               g.name AS grand_category_name
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN categories AS p ON p.id = c.parent_id
+        LEFT JOIN categories AS g ON g.id = p.parent_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
         WHERE t.book_id = :bookId
@@ -473,8 +501,9 @@ interface TransactionDao {
         SELECT t.date_epoch_day AS date_epoch_day,
                t.type AS type,
                t.amount AS amount,
-               COALESCE(p.name, c.name) AS parent_name,
-               CASE WHEN p.id IS NULL THEN NULL ELSE c.name END AS child_name,
+               COALESCE(g.name, p.name, c.name) AS parent_name,
+               CASE WHEN g.id IS NOT NULL THEN p.name WHEN p.id IS NOT NULL THEN c.name END AS middle_name,
+               CASE WHEN g.id IS NOT NULL THEN c.name END AS child_name,
                t.account_id AS account_id,
                t.excluded_from_performance AS excluded_from_performance,
                a.name AS account_name,
@@ -486,6 +515,7 @@ interface TransactionDao {
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
         LEFT JOIN categories AS p ON p.id = c.parent_id
+        LEFT JOIN categories AS g ON g.id = p.parent_id
         LEFT JOIN accounts AS a ON a.id = t.account_id
         LEFT JOIN accounts AS ta ON ta.id = t.to_account_id
         WHERE t.book_id = :bookId
@@ -497,9 +527,11 @@ interface TransactionDao {
     /** 이 카드로 그 기간에 받은 자동 할인. 규칙별 한 달 한도를 센다. 고치는 내역([excludeId])은 뺀다. */
     @Query(
         """
-        SELECT t.category_id AS category_id, c.parent_id AS parent_category_id, t.merchant AS merchant, t.discount AS discount
+        SELECT t.category_id AS category_id, c.parent_id AS parent_category_id, p.parent_id AS grand_category_id,
+               t.merchant AS merchant, t.discount AS discount
         FROM transactions AS t
         LEFT JOIN categories AS c ON c.id = t.category_id
+        LEFT JOIN categories AS p ON p.id = c.parent_id
         WHERE t.account_id = :accountId
           AND t.discount > 0
           AND t.id != :excludeId

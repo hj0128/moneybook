@@ -1,6 +1,7 @@
 package com.hj0128.moneybook.ui.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -62,8 +64,8 @@ fun MbTopAppBar(
         expandedHeight = if (book != null) 88.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
         title = {
             Column {
-                if (book != null) BookSwitchChip(book = book, modifier = Modifier.padding(start = Spacing.s))
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (book != null) BookSwitchChip(book = book)
+                TopBarTitleLine { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         },
         navigationIcon = {
@@ -77,6 +79,15 @@ fun MbTopAppBar(
         scrollBehavior = scrollBehavior,
         modifier = modifier,
     )
+}
+
+/**
+ * 가계부 이름 밑의 제목 줄. 내역·통계의 날짜 줄(화살표 버튼 높이)과 높이를 맞춘다.
+ * 높이가 다르면 상단 바가 가운데로 맞추면서 탭마다 가계부 이름의 자리가 달라진다.
+ */
+@Composable
+fun TopBarTitleLine(content: @Composable () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { content() }
 }
 
 /**

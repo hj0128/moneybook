@@ -127,15 +127,22 @@ class CategoryDetailTest {
     }
 
     @Test
-    fun `소분류가 갈려 있을 때만 breakdown 을 낸다`() {
+    fun `소분류가 하나라도 쓰였으면 breakdown 을 낸다`() {
         val split = CategoryDetailUiState(
             period = august,
             categoryName = "식비",
+            selfId = 1,
             childTotals = listOf(
                 CategoryTotal(categoryId = 20, name = "외식", colorArgb = 0, total = 55_000, entryCount = 2),
                 CategoryTotal(categoryId = 21, name = "마트", colorArgb = 0, total = 20_500, entryCount = 1),
             ),
             groups = listOf(expense(75_500, LocalDate.of(2026, 8, 6))).toDayGroups(),
+        )
+        // 소분류가 하나뿐이어도 어느 소분류인지는 보여준다.
+        val oneChild = split.copy(
+            childTotals = listOf(
+                CategoryTotal(categoryId = 20, name = "외식", colorArgb = 0, total = 75_500, entryCount = 3),
+            ),
         )
         // 소분류를 안 만든 카테고리는 자기 자신 한 줄만 나온다. 합계 카드와 같은 숫자라 감춘다.
         val flat = split.copy(
@@ -145,6 +152,7 @@ class CategoryDetailTest {
         )
 
         assertTrue(split.hasBreakdown)
+        assertTrue(oneChild.hasBreakdown)
         assertEquals(false, flat.hasBreakdown)
     }
 

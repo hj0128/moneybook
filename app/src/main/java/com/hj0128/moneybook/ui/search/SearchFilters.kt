@@ -41,7 +41,7 @@ data class CategoryFilter(
     val type: TransactionType,
 ) {
     fun matches(candidate: SearchCandidate): Boolean =
-        candidate.detail.categoryId == id || candidate.parentCategoryId == id
+        candidate.detail.categoryId == id || candidate.parentCategoryId == id || candidate.grandCategoryId == id
 }
 
 /**

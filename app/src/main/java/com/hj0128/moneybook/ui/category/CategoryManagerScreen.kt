@@ -66,7 +66,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hj0128.moneybook.ui.designsystem.component.AddActionButton
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
-import com.hj0128.moneybook.data.model.CategoryNode
 import com.hj0128.moneybook.data.model.TransactionType
 import com.hj0128.moneybook.ui.designsystem.component.PaletteGrid
 import com.hj0128.moneybook.ui.designsystem.component.ReorderableList
@@ -77,7 +76,7 @@ import com.hj0128.moneybook.util.withSubjectJosa
 private val manageableTypes = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
 
 /**
- * 카테고리 관리: 대분류 > 소분류 트리를 보고 추가/수정/삭제하고, 순서를 바꾼다.
+ * 카테고리 관리: 3단계 트리를 한 단계씩 들어가며 보고 추가/수정/삭제하고, 순서를 바꾼다.
  *
  * 순서 변경은 별도 모드다. 보통 상태의 줄에는 수정·삭제 버튼과 소분류로 들어가는 길이 이미
  * 붙어 있어서, 손잡이까지 늘 띄워두면 무엇을 누르는 화면인지 흐려진다.
@@ -96,7 +95,7 @@ fun CategoryManagerScreen(
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val reorderDraft by viewModel.reorderDraft.collectAsStateWithLifecycle()
 
-    // 뒤로가기는 한 겹씩만 벗긴다. 순서 변경 중이면 모드만 끝내고, 소분류를 보는 중이면 대분류 목록으로.
+    // 뒤로가기는 한 겹씩만 벗긴다. 순서 변경 중이면 모드만 끝내고, 들어가 있으면 한 단계 위로.
     BackHandler(enabled = reorderDraft != null) { viewModel.stopReorder() }
     BackHandler(enabled = reorderDraft == null && openParent != null) { viewModel.closeParent() }
 
@@ -146,7 +145,7 @@ fun CategoryManagerScreen(
                     if (reorderDraft == null) {
                         val parent = openParent
                         AddActionButton(
-                            contentDescription = if (parent == null) "대분류 추가" else "소분류 추가",
+                            contentDescription = if (parent == null) "카테고리 추가" else "${parent.category.name} 안에 추가",
                             onClick = {
                                 if (parent == null) viewModel.startAddTopLevel() else viewModel.startAddChild(parent.category)
                             },
@@ -175,7 +174,7 @@ fun CategoryManagerScreen(
                     ReorderRow(category = category)
                 }
             } else if (parent == null) {
-                // 종류는 대분류 목록에서만 고른다. 소분류를 보는 중에는 부모가 이미 정해져 있다.
+                // 종류는 맨 위 목록에서만 고른다. 들어가 있으면 종류가 이미 정해져 있다.
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -195,7 +194,8 @@ fun CategoryManagerScreen(
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                     items(state.nodes, key = { it.category.id }) { node ->
                         ParentRow(
-                            node = node,
+                            category = node.category,
+                            childCount = node.children.size,
                             onOpen = { viewModel.openParent(node.category.id) },
                             onEdit = { viewModel.startEdit(node.category) },
                             onDelete = { viewModel.startDelete(node.category) },
@@ -209,11 +209,21 @@ fun CategoryManagerScreen(
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                         items(parent.children, key = { it.id }) { child ->
-                            ChildRow(
-                                category = child,
-                                onEdit = { viewModel.startEdit(child) },
-                                onDelete = { viewModel.startDelete(child) },
-                            )
+                            if (parent.canOpenChildren) {
+                                ParentRow(
+                                    category = child,
+                                    childCount = parent.childCounts[child.id] ?: 0,
+                                    onOpen = { viewModel.openParent(child.id) },
+                                    onEdit = { viewModel.startEdit(child) },
+                                    onDelete = { viewModel.startDelete(child) },
+                                )
+                            } else {
+                                ChildRow(
+                                    category = child,
+                                    onEdit = { viewModel.startEdit(child) },
+                                    onDelete = { viewModel.startDelete(child) },
+                                )
+                            }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
@@ -242,14 +252,15 @@ fun CategoryManagerScreen(
 }
 
 /**
- * 대분류 한 줄.
+ * 더 들어갈 수 있는 카테고리 한 줄.
  *
- * 줄을 누르면 소분류로 들어간다. 수정은 연필로만 한다. 줄 탭이 수정이면
- * 소분류를 보러 들어갈 길이 없어진다.
+ * 줄을 누르면 그 밑으로 들어간다. 수정은 연필로만 한다. 줄 탭이 수정이면
+ * 밑을 보러 들어갈 길이 없어진다.
  */
 @Composable
 private fun ParentRow(
-    node: CategoryNode,
+    category: CategoryEntity,
+    childCount: Int,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -257,7 +268,7 @@ private fun ParentRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "${node.category.name} 소분류 보기", onClick = onOpen)
+            .clickable(onClickLabel = "${category.name} 하위 보기", onClick = onOpen)
             .padding(start = Spacing.l, end = Spacing.xs)
             .heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -266,24 +277,24 @@ private fun ParentRow(
             modifier = Modifier
                 .size(12.dp)
                 .clip(CircleShape)
-                .background(Color(node.category.colorArgb)),
+                .background(Color(category.colorArgb)),
         )
         Spacer(Modifier.width(Spacing.m))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = node.category.name,
+                text = category.name,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (node.hasChildren) "소분류 ${node.children.size}개" else "소분류 없음",
+                text = if (childCount > 0) "하위 ${childCount}개" else "하위 없음",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        RowActions(name = node.category.name, onEdit = onEdit, onDelete = onDelete)
+        RowActions(name = category.name, onEdit = onEdit, onDelete = onDelete)
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
@@ -294,7 +305,7 @@ private fun ParentRow(
     }
 }
 
-/** 소분류 한 줄. 더 들어갈 곳이 없으므로 줄 탭이 수정이다. */
+/** 마지막 단계 한 줄. 더 들어갈 곳이 없으므로 줄 탭이 수정이다. */
 @Composable
 private fun ChildRow(
     category: CategoryEntity,
@@ -348,7 +359,7 @@ private fun RowActions(name: String, onEdit: () -> Unit, onDelete: () -> Unit) {
 }
 
 /** 옮길 것이 하나뿐이면 순서라는 게 없다. 눌러도 아무 일 없는 버튼은 두지 않는다. */
-private fun canReorder(openParent: CategoryNode?, state: CategoryManagerUiState): Boolean =
+private fun canReorder(openParent: OpenCategory?, state: CategoryManagerUiState): Boolean =
     if (openParent == null) state.nodes.size >= 2 else openParent.children.size >= 2
 
 /**
@@ -389,7 +400,7 @@ private fun EmptyChildren(parentName: String) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "$parentName 안에 소분류가 없습니다.",
+            text = "$parentName 안에 하위 카테고리가 없습니다.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -414,8 +425,8 @@ private fun CategoryEditDialog(
     }
 
     val title = when (target) {
-        CategoryEditTarget.NewTopLevel -> "대분류 추가"
-        is CategoryEditTarget.NewChild -> "${target.parent.name} 안에 소분류 추가"
+        CategoryEditTarget.NewTopLevel -> "카테고리 추가"
+        is CategoryEditTarget.NewChild -> "${target.parent.name} 안에 추가"
         is CategoryEditTarget.Edit -> "카테고리 수정"
     }
 
@@ -475,7 +486,7 @@ private fun CategoryDeleteDialog(
     onConfirm: (reassignToId: Long?) -> Unit,
 ) {
     var selectedId by remember(target) {
-        mutableLongStateOf(target.candidates.firstOrNull()?.id ?: 0L)
+        mutableLongStateOf(target.candidates.firstOrNull()?.category?.id ?: 0L)
     }
     // 지금 결정하기 어려우면 미분류로 미뤄둘 수 있다. 카테고리별 탭에 미분류 줄이
     // 남으니 잊히지 않고, 거기서 여러 건을 골라 제자리로 나눠 보낼 수 있다.
@@ -534,7 +545,7 @@ private fun CategoryDeleteDialog(
                                 .heightIn(max = 280.dp)
                                 .verticalScroll(rememberScrollState()),
                         ) {
-                            target.candidates.forEach { candidate ->
+                            target.candidates.forEach { (candidate, path) ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -557,6 +568,17 @@ private fun CategoryDeleteDialog(
                                         text = candidate.name,
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
+                                    // 같은 이름이 다른 카테고리 밑에 또 있을 수 있다. 어디 밑인지 함께 적는다.
+                                    path?.let {
+                                        Spacer(Modifier.width(Spacing.xs))
+                                        Text(
+                                            text = it,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -579,11 +601,17 @@ private fun CategoryDeleteDialog(
 
 private fun buildDeleteSummary(target: DeleteTarget): String {
     val parts = buildList {
-        if (target.usage.directTransactions > 0) {
-            add("내역 ${target.usage.directTransactions}건")
+        val usage = target.usage
+        if (usage.transactions > 0) {
+            // 지금 가계부 목록에는 안 보이는 내역이 걸릴 수 있다. 어디 있는지 같이 적는다.
+            val outside = if (usage.otherBookTransactions > 0) "(다른 가계부 ${usage.otherBookTransactions}건)" else ""
+            add("내역 ${usage.transactions}건$outside")
+        }
+        if (usage.recurring > 0) {
+            add("고정 지출 ${usage.recurring}개")
         }
         if (target.usage.children > 0) {
-            add("소분류 ${target.usage.children}개")
+            add("하위 카테고리 ${target.usage.children}개")
         }
     }
     val summary = parts.joinToString(", ")

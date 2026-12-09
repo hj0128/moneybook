@@ -184,6 +184,7 @@ private fun SearchCandidate.matches(term: String): Boolean {
         detail.memo,
         detail.categoryName,
         parentCategoryName,
+        grandCategoryName,
         detail.accountName,
         detail.toAccountName,
     )

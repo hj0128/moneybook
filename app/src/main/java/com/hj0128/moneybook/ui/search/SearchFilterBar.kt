@@ -308,10 +308,10 @@ private fun CategoryFilterSheet(
                     item(key = "parent-${node.category.id}") {
                         CategoryFilterRow(
                             name = node.category.name,
-                            // 소분류가 있는 대분류는 고르면 무엇이 포함되는지 적어 둔다.
-                            hint = if (node.hasChildren) "소분류 포함" else null,
+                            // 밑 단계가 있으면 고르면 무엇이 포함되는지 적어 둔다.
+                            hint = if (node.hasChildren) "하위 포함" else null,
                             colorArgb = node.category.colorArgb,
-                            indent = false,
+                            level = 0,
                             selected = node.category.id in selectedIds,
                             onClick = { onToggle(CategoryFilter(node.category.id, node.category.name, type)) },
                         )
@@ -320,12 +320,24 @@ private fun CategoryFilterSheet(
                         item(key = "child-${child.id}") {
                             CategoryFilterRow(
                                 name = child.name,
-                                hint = null,
+                                hint = if (node.childrenOf(child.id).isNotEmpty()) "하위 포함" else null,
                                 colorArgb = child.colorArgb,
-                                indent = true,
+                                level = 1,
                                 selected = child.id in selectedIds,
                                 onClick = { onToggle(CategoryFilter(child.id, child.name, type)) },
                             )
+                        }
+                        node.childrenOf(child.id).forEach { leaf ->
+                            item(key = "leaf-${leaf.id}") {
+                                CategoryFilterRow(
+                                    name = leaf.name,
+                                    hint = null,
+                                    colorArgb = leaf.colorArgb,
+                                    level = 2,
+                                    selected = leaf.id in selectedIds,
+                                    onClick = { onToggle(CategoryFilter(leaf.id, leaf.name, type)) },
+                                )
+                            }
                         }
                     }
                 }
@@ -341,7 +353,8 @@ private fun CategoryFilterRow(
     name: String,
     hint: String?,
     colorArgb: Int,
-    indent: Boolean,
+    /** 0 이 맨 위. 단계마다 들여 쓴다. */
+    level: Int,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -352,19 +365,19 @@ private fun CategoryFilterRow(
             .background(if (selected) color.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(onClick = onClick)
             .heightIn(min = 48.dp)
-            .padding(start = if (indent) 44.dp else Spacing.xl, end = Spacing.xl),
+            .padding(start = Spacing.xl + 20.dp * level, end = Spacing.xl),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(if (indent) 8.dp else 10.dp)
+                .size(if (level > 0) 8.dp else 10.dp)
                 .clip(CircleShape)
                 .background(color),
         )
         Spacer(Modifier.width(Spacing.m))
         Text(
             text = name,
-            style = if (indent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+            style = if (level > 0) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
         hint?.let {

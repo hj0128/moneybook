@@ -21,7 +21,8 @@ import com.hj0128.moneybook.data.model.BillingCycle
 import com.hj0128.moneybook.data.model.DuePeriod
 import com.hj0128.moneybook.data.model.AccountNode
 import com.hj0128.moneybook.data.model.AccountType
-import com.hj0128.moneybook.data.model.BudgetRow
+import com.hj0128.moneybook.data.model.CategoryTree
+import com.hj0128.moneybook.data.model.budgetRows
 import com.hj0128.moneybook.data.model.BudgetSummary
 import com.hj0128.moneybook.data.model.CardDiscount
 import com.hj0128.moneybook.data.model.DiscountRule
@@ -124,6 +125,8 @@ class LedgerRepository(
     }
 
     fun observeCategory(id: Long): Flow<CategoryEntity?> = categoryDao.observeById(id)
+
+    fun observeAllCategories(): Flow<List<CategoryEntity>> = categoryDao.observeAll()
 
     fun observeCategories(type: TransactionType): Flow<List<CategoryEntity>> =
         categoryDao.observeByType(type)
@@ -254,13 +257,22 @@ class LedgerRepository(
     ): Long {
         val rules = account.discounts
         if (rules.isEmpty() || amount <= 0) return 0L
-        val parent = categoryId?.let { categoryDao.findById(it)?.parentId }
+        val path = categoryPath(categoryId)
         val month = YearMonth.from(date)
         val given = transactionDao.givenDiscounts(
             account.id, month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay(), editingId ?: -1L,
         )
         val performanceMet = !account.hasPerformance || account.performancePrevAchieved
-        return CardDiscount.compute(rules, categoryId, parent, merchant.trim(), amount, performanceMet, given)
+        return CardDiscount.compute(rules, path, merchant.trim(), amount, performanceMet, given)
+    }
+
+    /** 카테고리와 그 위 단계들(자기 자신부터 맨 위까지). */
+    private suspend fun categoryPath(categoryId: Long?): List<Long> = buildList {
+        var id = categoryId
+        while (id != null && size < CategoryEntity.MAX_DEPTH) {
+            add(id)
+            id = categoryDao.findById(id)?.parentId
+        }
     }
 
     /** 자산 상세: 그 자산으로 들고 난 모든 내역. [onlyThisBook] 이면 지금 가계부에 적은 것만. */
@@ -319,7 +331,9 @@ class LedgerRepository(
 
     /** 이 카테고리에 직접 붙은 거래 수와 소분류 수. 삭제 전 이전이 필요한지 판단한다. */
     suspend fun categoryUsage(categoryId: Long): CategoryUsage = CategoryUsage(
-        directTransactions = categoryDao.countDirectUsage(categoryId),
+        transactions = categoryDao.countTransactions(categoryId),
+        otherBookTransactions = categoryDao.countTransactionsOutside(categoryId, bookId),
+        recurring = categoryDao.countRecurring(categoryId),
         children = categoryDao.countChildren(categoryId),
     )
 
@@ -376,42 +390,37 @@ class LedgerRepository(
     // ---- 예산 ----
 
     /**
-     * 예산 화면: 대분류 지출 카테고리 전부와 그 달 예산, 그 달에 쓴 돈. 예산이 없는 카테고리도 넣는다(거기서 정하므로).
+     * 예산 화면: 지출 카테고리 전부(모든 단계)와 그 달 예산, 그 달에 쓴 돈. 예산이 없는 카테고리도 넣는다(거기서 정하므로).
      *
-     * 쓴 돈은 카테고리별 탭과 같은 쿼리로 센다(소분류를 대분류로 합친 것). 두 화면 숫자가 어긋나면 안 된다.
+     * 쓴 돈은 카테고리마다 밑 단계까지 더한 것이라 카테고리별 탭의 합계와 같다.
      * 매년 예산과 견줄 쓴 돈은 그 해 1월 1일부터 그 달 말일까지다. 지난달을 넘겨 보면 그때까지 얼마였는지 보인다.
      */
     fun observeBudget(month: YearMonth): Flow<BudgetSummary> = combine(
         categoryDao.observeByType(TransactionType.EXPENSE),
-        observeCategoryTotals(LedgerPeriod.Month(month), TransactionType.EXPENSE),
-        observeCategoryTotals(
-            LedgerPeriod.Range(LocalDate.of(month.year, 1, 1), month.atEndOfMonth()),
-            TransactionType.EXPENSE,
-        ),
+        observeOwnTotals(LedgerPeriod.Month(month)),
+        observeOwnTotals(LedgerPeriod.Range(LocalDate.of(month.year, 1, 1), month.atEndOfMonth())),
         budgetDao.observeAll(bookId).map { it.budgetsFor(month) },
-    ) { categories, monthTotals, yearTotals, budgets ->
-        val monthSpent = monthTotals.associate { it.categoryId to it.total }
-        val yearSpent = yearTotals.associate { it.categoryId to it.total }
-        BudgetSummary(
-            month = month,
-            rows = categories.filter { it.isTopLevel }.map {
-                BudgetRow(
-                    category = it,
-                    budget = budgets[it.id],
-                    monthSpent = monthSpent[it.id] ?: 0L,
-                    yearSpent = yearSpent[it.id] ?: 0L,
-                )
-            },
-        )
+    ) { categories, monthSpent, yearSpent, budgets ->
+        BudgetSummary(month = month, rows = budgetRows(categories, budgets, monthSpent, yearSpent))
     }
 
+    private fun observeOwnTotals(period: LedgerPeriod): Flow<Map<Long, Long>> =
+        transactionDao.observeOwnCategoryTotals(
+            bookId, TransactionType.EXPENSE, period.start.toEpochDay(), period.end.toEpochDay(),
+        ).map { list -> list.associate { it.categoryId to it.total } }
+
     /**
-     * [period] 와 견줄 카테고리별 예산(카테고리 id -> 금액).
+     * [period] 와 견줄 카테고리별 예산(카테고리 id -> 금액). 모든 단계가 들어 있다.
      * 한 달이면 매월 예산만, 한 해면 매년 예산과 매월 예산을 더한 것이다. 직접 고른 기간은 견줄 예산이 없다.
+     * 직접 정하지 않은 카테고리는 밑 단계 예산의 합이다.
      */
     fun observeBudgetAmounts(period: LedgerPeriod): Flow<Map<Long, Long>> = when (period) {
-        is LedgerPeriod.Month -> budgetDao.observeAll(bookId).map { it.amountsFor(period.yearMonth) }
-        is LedgerPeriod.Year -> budgetDao.observeAll(bookId).map { it.amountsFor(period.year) }
+        is LedgerPeriod.Month -> combine(categoryDao.observeByType(TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
+            CategoryTree(c).rollUp(all.amountsFor(period.yearMonth), all.budgetsFor(period.yearMonth).keys)
+        }
+        is LedgerPeriod.Year -> combine(categoryDao.observeByType(TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
+            CategoryTree(c).rollUp(all.amountsFor(period.year))
+        }
         is LedgerPeriod.Range -> flowOf(emptyMap())
     }
 
@@ -423,13 +432,19 @@ class LedgerRepository(
      * 직접 고른 기간은 견줄 예산이 없다.
      */
     fun observeBudgetTotal(period: LedgerPeriod): Flow<Long?> = when (period) {
-        is LedgerPeriod.Month -> budgetDao.observeAll(bookId).map { all ->
-            val budgets = all.budgetsFor(period.yearMonth).values
-            val monthly = budgets.filter { it.period == PeriodUnit.MONTH }.sumOf { it.amount }
-            val yearlyShare = budgets.filter { it.period == PeriodUnit.YEAR }.sumOf { it.amount } / 12
-            (monthly + yearlyShare).takeIf { it > 0L }
+        // 맨 위 카테고리 예산만 더한다. 밑 단계 예산은 위 예산 안에서 나눈 몫이다.
+        is LedgerPeriod.Month -> combine(categoryDao.observeByType(TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
+            val tree = CategoryTree(c)
+            val budgets = all.budgetsFor(period.yearMonth)
+            fun of(unit: PeriodUnit) = tree.topSum(
+                tree.rollUp(budgets.filterValues { it.period == unit }.mapValues { it.value.amount }, budgets.keys)
+            )
+            (of(PeriodUnit.MONTH) + of(PeriodUnit.YEAR) / 12).takeIf { it > 0L }
         }
-        is LedgerPeriod.Year -> budgetDao.observeAll(bookId).map { it.amountsFor(period.year).values.sum().takeIf { s -> s > 0L } }
+        is LedgerPeriod.Year -> combine(categoryDao.observeByType(TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
+            val tree = CategoryTree(c)
+            tree.topSum(tree.rollUp(all.amountsFor(period.year))).takeIf { it > 0L }
+        }
         is LedgerPeriod.Range -> flowOf(null)
     }
 
@@ -739,6 +754,7 @@ class LedgerRepository(
                 paymentAccountId = paymentAccountId?.takeIf { newType.isCredit },
                 // 할인은 카드에만 붙는다.
                 discountRules = DiscountRule.encode(discounts).takeIf { newType.isCard },
+                bookId = bookId,
             )
         )
         accountDao.replaceExclusions(id, performance?.excludedCategoryIds.orEmpty())
@@ -943,11 +959,16 @@ data class AccountPerformance(
 
 /** 삭제 다이얼로그가 무엇을 물어봐야 할지 정하는 근거. */
 data class CategoryUsage(
-    val directTransactions: Int,
+    /** 이 카테고리에 직접 붙은 내역. 모든 가계부 것이다. */
+    val transactions: Int,
+    /** [transactions] 중 다른 가계부 것. */
+    val otherBookTransactions: Int,
+    /** 이 카테고리를 쓰는 고정 지출. 내역을 고쳐도 고정 지출은 그대로라 따로 알린다. */
+    val recurring: Int,
     val children: Int,
 ) {
     /** 옮길 것이 없으면 이전 대상을 묻지 않고 바로 지운다. */
-    val needsReassign: Boolean get() = directTransactions > 0 || children > 0
+    val needsReassign: Boolean get() = transactions > 0 || recurring > 0 || children > 0
 }
 
 /** [rows](이 자산의 날짜별 실적)를 이 자산의 이번 주기와 지난 주기로 묶어 채운다. 실적 목표가 없으면 그대로. */

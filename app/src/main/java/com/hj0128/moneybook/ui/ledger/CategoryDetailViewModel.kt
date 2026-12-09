@@ -82,7 +82,16 @@ data class CategoryDetailUiState(
      * 결제수단이면 카테고리별이다.
      */
     val childTotals: List<CategoryTotal> = emptyList(),
-    val breakdownLabel: String = "소분류",
+    val breakdownLabel: String = "하위 카테고리",
+    /**
+     * 소계 줄 중 그 밑이 또 나뉜 것(생활비 상세의 "식비"). 누르면 그 카테고리 상세로 들어간다.
+     * 좁혀 보기만 하면 식비 안의 마트·후식·밥이 안 보인다.
+     */
+    val drillableIds: Set<Long> = emptySet(),
+    /** 두 단계 아래 카테고리 -> 그것이 속한 소계 줄(마트 -> 식비). 소계 줄로 좁혀 볼 때 쓴다. */
+    val rowOf: Map<Long, Long> = emptyMap(),
+    /** [childTotals] 에서 "보고 있는 것에 직접 붙은 내역" 줄의 id. 그 줄만 있으면 쪼갤 것이 없다. */
+    val selfId: Long? = null,
     /**
      * 소계 줄을 눌러 추이와 내역을 그 줄로 좁힐 수 있는지.
      *
@@ -109,10 +118,10 @@ data class CategoryDetailUiState(
     val isEmpty: Boolean get() = groups.isEmpty()
 
     /**
-     * 줄이 하나뿐이면 그 값이 곧 합계라 위 카드와 같은 숫자를 두 번 보여주는 꼴이다.
-     * 쪼개져 있을 때만 breakdown 을 낸다.
+     * 소분류(하위)가 하나라도 쓰였으면 보여준다. 하나뿐이어도 어느 소분류인지는 알려야 한다.
+     * 직접 붙은 내역 한 줄뿐이면 위 카드와 같은 숫자라 감춘다.
      */
-    val hasBreakdown: Boolean get() = childTotals.size > 1
+    val hasBreakdown: Boolean get() = childTotals.any { it.categoryId != selfId }
 
     fun childRatioOf(item: CategoryTotal): Float =
         if (total <= 0L) 0f else (item.total.toDouble() / total).toFloat()
@@ -127,7 +136,8 @@ data class CategoryDetailUiState(
     val average: Long get() = period.averageOf(total, today)
 
     /** 소계 줄 하나에 속하는지 볼 때 쓰는 값. 하위 자산으로 쪼갰으면 자산, 아니면 카테고리. */
-    private fun TransactionDetail.breakdownKey(): Long? = if (breakdownByAccount) accountId else categoryId
+    private fun TransactionDetail.breakdownKey(): Long? =
+        if (breakdownByAccount) accountId else categoryId?.let { rowOf[it] ?: it }
 
     /** 년 단위는 달별, 월 단위는 주별 막대. 어느 쪽이든 보고 있는 기간 안만 쪼갠다. */
     val showsTrend: Boolean get() = !isEmpty
@@ -300,7 +310,10 @@ class CategoryDetailViewModel(
             repository.observeCategory(source.id),
             repository.observeChildTotals(period, source.id),
             repository.observeBudgetAmounts(period),
-        ) { items, category, childTotals, budgets ->
+            repository.observeAllCategories(),
+        ) { items, category, childTotals, budgets, all ->
+            val childIds = all.filter { it.parentId == source.id }.map { it.id }.toSet()
+            val grand = all.filter { it.parentId in childIds }
             CategoryDetailUiState(
                 period = period,
                 // 카테고리가 지워지면 이름을 못 읽는다. 화면이 비지 않게 기본값을 둔다.
@@ -309,7 +322,10 @@ class CategoryDetailViewModel(
                 type = category?.type ?: TransactionType.EXPENSE,
                 groups = items.toDayGroups(),
                 childTotals = childTotals,
-                budget = category?.takeIf { it.isTopLevel }?.let { budgets[it.id] },
+                selfId = source.id,
+                drillableIds = grand.mapNotNull { it.parentId }.toSet(),
+                rowOf = grand.associate { it.id to requireNotNull(it.parentId) },
+                budget = budgets[source.id],
             )
         }
 
@@ -332,6 +348,7 @@ class CategoryDetailViewModel(
                 groups = items.toDayGroups(),
                 childTotals = if (byChild) childTotals else categoryTotals,
                 breakdownLabel = if (byChild) "하위 자산" else "카테고리",
+                selfId = source.id.takeIf { byChild },
                 breakdownFiltersTrend = byChild,
                 breakdownByAccount = byChild,
                 account = account,
@@ -376,8 +393,8 @@ class CategoryDetailViewModel(
                     node.selectable.map { category ->
                         AssignableCategory(
                             category = category,
-                            // 소분류면 어느 대분류 밑인지 같이 보여준다. 이름만으로는 헷갈린다.
-                            parentName = node.category.name.takeIf { node.hasChildren },
+                            // 아래 단계면 어디 밑인지 같이 보여준다. 이름만으로는 헷갈린다.
+                            parentName = node.pathAbove(category),
                         )
                     }
                 }

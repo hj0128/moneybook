@@ -1,5 +1,6 @@
 package com.hj0128.moneybook.data.book
 
+import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -105,10 +106,14 @@ object BookMerger {
             "SELECT category_id FROM transactions UNION SELECT category_id FROM recurring " +
                 "UNION SELECT category_id FROM budgets UNION SELECT category_id FROM account_performance_exclusions",
         )
-        val all = rows(src, "SELECT * FROM categories ORDER BY parent_id IS NOT NULL, sort_order, id")
-        // 소분류를 썼으면 그 대분류도 쓴 것이다.
-        val usedParents = all.filter { it.getAsLong("id") in used }.mapNotNull { it.getAsLong("parent_id") }
-        val keep = used + usedParents
+        val raw = rows(src, "SELECT * FROM categories ORDER BY sort_order, id")
+        val parentOf = raw.associate { it.getAsLong("id") to it.getAsLong("parent_id") }
+        fun depth(id: Long): Int = generateSequence(parentOf[id]) { parentOf[it] }.take(CategoryEntity.MAX_DEPTH).count()
+        // 위 단계부터 넣는다. 세 단계라 parent_id 유무만으로는 순서가 안 맞는다.
+        val all = raw.sortedBy { depth(it.getAsLong("id")) }
+        // 밑 단계를 썼으면 그 위 단계들도 쓴 것이다.
+        val usedAncestors = used.flatMap { id -> generateSequence(parentOf[id]) { parentOf[it] }.take(CategoryEntity.MAX_DEPTH).toList() }
+        val keep = used + usedAncestors
 
         val map = HashMap<Long, Long>()
         all.forEach { row ->
@@ -164,6 +169,7 @@ object BookMerger {
             row.putNull("linked_account_id")
             row.putNull("payment_account_id")
             row.put("sort_order", nextSortOrder(dst, "accounts", parent))
+            row.put("book_id", book.id)
             if (existing != null) row.put("name", uniqueName(dst, name, book.name))
             val newId = dst.insert("accounts", SQLiteDatabase.CONFLICT_ABORT, row)
             map[oldId] = newId
