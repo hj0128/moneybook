@@ -133,9 +133,7 @@ fun AccountManagerScreen(
 ) {
     val nodes by viewModel.nodes.collectAsStateWithLifecycle()
     val accounts = nodes.flatMap { listOf(it.account) + it.children }
-    val shownNodes by viewModel.shownNodes.collectAsStateWithLifecycle()
-    val shown = shownNodes.flatMap { listOf(it.account) + it.children }
-    val thisBookOnly by viewModel.thisBookOnly.collectAsStateWithLifecycle()
+    val shown = accounts
     val editTarget by viewModel.editTarget.collectAsStateWithLifecycle()
     val deleteTarget by viewModel.deleteTarget.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
@@ -207,26 +205,6 @@ fun AccountManagerScreen(
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
                     item(key = "total") { RemainingCard(shown) }
-                    // 자산은 모든 가계부가 같이 쓴다. 이 가계부에서 쓰는 것만 추려 볼 수 있다. 잔액은 어느 쪽이든 실제 잔액이다.
-                    if (book != null) {
-                        item(key = "scope") {
-                            Row(
-                                modifier = Modifier.padding(horizontal = Spacing.l),
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                            ) {
-                                FilterChip(
-                                    selected = !thisBookOnly,
-                                    onClick = { viewModel.setThisBookOnly(false) },
-                                    label = { Text("전체") },
-                                )
-                                FilterChip(
-                                    selected = thisBookOnly,
-                                    onClick = { viewModel.setThisBookOnly(true) },
-                                    label = { Text(book.name) },
-                                )
-                            }
-                        }
-                    }
                     // 결제일이 된 카드값. 갚을 때까지 남는다. 자동으로 빼지 않는 건 실제 청구서와 금액이 자주 달라서다.
                     val shownIds = shown.mapTo(HashSet()) { it.id }
                     items(duePayments.filter { it.card.id in shownIds }, key = { "due-${it.card.id}" }) { due ->

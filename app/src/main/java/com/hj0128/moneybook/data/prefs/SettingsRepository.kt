@@ -73,16 +73,6 @@ class SettingsRepository(context: Context) {
         }
     }
 
-    /**
-     * 자산 탭을 지금 가계부에서 쓴 자산만 추려 볼지. 기본은 모든 자산이다.
-     * 어느 쪽이든 잔액은 모든 가계부를 합친 실제 잔액이다. 추리는 것은 줄과 상세 내역뿐이다.
-     */
-    val assetsThisBookOnly: Flow<Boolean> = dataStore.data.map { it[KEY_ASSETS_THIS_BOOK] ?: false }
-
-    suspend fun setAssetsThisBookOnly(on: Boolean) {
-        dataStore.edit { it[KEY_ASSETS_THIS_BOOK] = on }
-    }
-
     /** 첫 가계부는 여러 권을 쓰기 전의 키를 그대로 쓴다. 업데이트하면 "백업한 적 없음"으로 바뀌면 안 된다. */
     private fun lastBackupKey(bookId: Long) =
         if (bookId == LedgerBook.FIRST_ID) KEY_LAST_BACKUP_AT else longPreferencesKey("last_backup_at_$bookId")
@@ -92,6 +82,5 @@ class SettingsRepository(context: Context) {
         val KEY_DAY_SORT_ORDER = stringPreferencesKey("day_sort_order")
         val KEY_CATEGORY_SORT_ORDER = stringPreferencesKey("category_sort_order")
         val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-        val KEY_ASSETS_THIS_BOOK = booleanPreferencesKey("assets_this_book_only")
     }
 }

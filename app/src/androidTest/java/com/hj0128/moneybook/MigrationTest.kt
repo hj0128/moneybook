@@ -4,6 +4,7 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.hj0128.moneybook.data.book.BookSplitter
 import com.hj0128.moneybook.data.local.ALL_MIGRATIONS
 import com.hj0128.moneybook.data.local.AppDatabase
 import com.hj0128.moneybook.data.local.DefaultData
@@ -280,6 +281,76 @@ class MigrationTest {
 
         helper.runMigrationsAndValidate(DB, 24, true, *ALL_MIGRATIONS).use { db ->
             assertEquals(1L, db.longOf("SELECT book_id FROM accounts WHERE id = 1"))
+        }
+    }
+
+    @Test
+    fun 예전_카테고리는_첫_가계부_것이다() {
+        helper.createDatabase(DB, 24).use { db ->
+            db.execSQL("INSERT INTO categories (id, name, type, color_argb, sort_order) VALUES (1, '식비', 'EXPENSE', 0, 0)")
+        }
+
+        helper.runMigrationsAndValidate(DB, 25, true, *ALL_MIGRATIONS).use { db ->
+            assertEquals(1L, db.longOf("SELECT book_id FROM categories WHERE id = 1"))
+        }
+    }
+
+    @Test
+    fun 함께_쓰던_자산과_카테고리를_가계부마다_나눈다() {
+        helper.createDatabase(DB, 25).use { db ->
+            // 첫 가계부의 식비 > 마트, 월급 통장(시작 10만 원), 통장에 연결된 체크카드(마트 10% 할인, 식비 실적 제외)
+            db.execSQL("INSERT INTO categories (id, name, type, color_argb, sort_order, book_id) VALUES (1, '식비', 'EXPENSE', 0, 0, 1)")
+            db.execSQL("INSERT INTO categories (id, name, type, color_argb, sort_order, parent_id, book_id) VALUES (2, '마트', 'EXPENSE', 0, 0, 1, 1)")
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order, book_id) VALUES (1, '월급 통장', 'BANK', 100000, 0, 0, 1)")
+            db.execSQL(
+                "INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order, linked_account_id, discount_rules, book_id) " +
+                    "VALUES (2, '체크', 'CHECK_CARD', 0, 0, 1, 1, 'PERCENT	10		0	c:2', 1)"
+            )
+            db.execSQL("INSERT INTO account_performance_exclusions (account_id, category_id) VALUES (2, 1)")
+            // 첫 가계부 내역 하나, 둘째 가계부 내역 하나가 모두 같은 체크카드·마트를 썼다.
+            listOf(1L to 1L, 2L to 2L).forEach { (id, book) ->
+                db.execSQL(
+                    "INSERT INTO transactions (id, amount, type, category_id, account_id, date_epoch_day, merchant, memo, created_at, book_id) " +
+                        "VALUES ($id, 1000, 'EXPENSE', 2, 2, 0, '', '', 0, $book)"
+                )
+            }
+            db.execSQL("INSERT INTO budgets (category_id, year_month, amount, period, book_id) VALUES (1, 202601, 500000, 'MONTH', 2)")
+
+            BookSplitter.splitAll(db, bookIds = listOf(1L, 2L), sourceBookId = 1L)
+
+            // 첫 가계부는 그대로다.
+            assertEquals(2L, db.longOf("SELECT account_id FROM transactions WHERE id = 1"))
+            assertEquals(2L, db.longOf("SELECT category_id FROM transactions WHERE id = 1"))
+            // 둘째 가계부는 자기 체크카드·마트를 가리킨다. 카드는 자기 통장에 연결되고, 할인·실적 제외도 자기 카테고리를 본다.
+            val card = db.longOf("SELECT account_id FROM transactions WHERE id = 2")
+            val mart = db.longOf("SELECT category_id FROM transactions WHERE id = 2")
+            assertEquals(2L, db.longOf("SELECT book_id FROM accounts WHERE id = $card"))
+            assertEquals(2L, db.longOf("SELECT book_id FROM categories WHERE id = $mart"))
+            val bank = db.longOf("SELECT linked_account_id FROM accounts WHERE id = $card")
+            assertEquals(listOf("월급 통장"), db.strings("SELECT name FROM accounts WHERE id = $bank AND book_id = 2"))
+            assertEquals(0L, db.longOf("SELECT initial_balance FROM accounts WHERE id = $bank"))
+            assertTrue(db.strings("SELECT discount_rules FROM accounts WHERE id = $card").single().endsWith("c:$mart"))
+            val food = db.longOf("SELECT parent_id FROM categories WHERE id = $mart")
+            assertEquals(food, db.longOf("SELECT category_id FROM account_performance_exclusions WHERE account_id = $card"))
+            assertEquals(food, db.longOf("SELECT category_id FROM budgets WHERE book_id = 2"))
+
+            // 두 번 돌려도 더 만들지 않는다.
+            val before = db.longOf("SELECT COUNT(*) FROM accounts") to db.longOf("SELECT COUNT(*) FROM categories")
+            BookSplitter.splitAll(db, bookIds = listOf(1L, 2L), sourceBookId = 1L)
+            assertEquals(before, db.longOf("SELECT COUNT(*) FROM accounts") to db.longOf("SELECT COUNT(*) FROM categories"))
+        }
+    }
+
+    @Test
+    fun 빈_가계부는_보던_가계부_카테고리와_기본_자산을_받는다() {
+        helper.createDatabase(DB, 25).use { db ->
+            db.execSQL("INSERT INTO categories (id, name, type, color_argb, sort_order, book_id) VALUES (1, '식비', 'EXPENSE', 0, 0, 1)")
+            db.execSQL("INSERT INTO accounts (id, name, type, initial_balance, color_argb, sort_order, book_id) VALUES (1, '현금', 'CASH', 0, 0, 0, 1)")
+
+            BookSplitter.splitAll(db, bookIds = listOf(1L, 3L), sourceBookId = 1L)
+
+            assertEquals(listOf("식비"), db.strings("SELECT name FROM categories WHERE book_id = 3"))
+            assertEquals(3L, db.longOf("SELECT COUNT(*) FROM accounts WHERE book_id = 3"))
         }
     }
 

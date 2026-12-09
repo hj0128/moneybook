@@ -56,8 +56,20 @@ class AppLockRepository(context: Context) {
         )
     }
 
+    /** 앱이 스스로 화면을 다시 띄우는 중(가계부 바꾸기). 이때 앞 화면이 내려가는 것은 나간 것이 아니다. */
+    @Volatile
+    private var reopening = false
+
+    fun onReopening() {
+        reopening = true
+    }
+
     /** 앱이 화면에서 사라졌다. 돌아오면 바로 묻는다. */
     fun onBackground() {
+        if (reopening) {
+            reopening = false
+            return
+        }
         _locked.value = true
     }
 

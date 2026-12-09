@@ -59,11 +59,16 @@ internal object DefaultData {
         incomeCategories.forEachIndexed { index, seed ->
             insertCategory(db, seed, "INCOME", index)
         }
+        seedAccounts(db, bookId = 1L)
+    }
+
+    /** 기본 자산. 자산이 하나도 없는 새 가계부에도 넣는다(내역은 자산 없이 적을 수 없다). */
+    fun seedAccounts(db: SupportSQLiteDatabase, bookId: Long) {
         accounts.forEachIndexed { index, seed ->
             db.execSQL(
-                "INSERT INTO accounts (name, type, initial_balance, sort_order, color_argb) " +
-                    "VALUES (?, ?, ?, ?, ?)",
-                arrayOf<Any>(seed.name, seed.type, 0L, index, seed.colorArgb),
+                "INSERT INTO accounts (name, type, initial_balance, sort_order, color_argb, book_id) " +
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(seed.name, seed.type, 0L, index, seed.colorArgb, bookId),
             )
         }
     }

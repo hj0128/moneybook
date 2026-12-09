@@ -58,7 +58,7 @@ class LedgerRepository(
     private val accountDao: AccountDao,
     private val recurringDao: RecurringDao,
     private val budgetDao: BudgetDao,
-    /** 지금 보는 가계부. 내역·통계·예산·고정 지출은 이 가계부 것만, 자산 잔액은 모든 가계부를 합쳐 본다. */
+    /** 지금 보는 가계부. 내역·자산·카테고리·예산·고정 지출 모두 이 가계부 것만 본다. */
     val bookId: Long,
 ) {
 
@@ -126,14 +126,14 @@ class LedgerRepository(
 
     fun observeCategory(id: Long): Flow<CategoryEntity?> = categoryDao.observeById(id)
 
-    fun observeAllCategories(): Flow<List<CategoryEntity>> = categoryDao.observeAll()
+    fun observeAllCategories(): Flow<List<CategoryEntity>> = categoryDao.observeAll(bookId)
 
     fun observeCategories(type: TransactionType): Flow<List<CategoryEntity>> =
-        categoryDao.observeByType(type)
+        categoryDao.observeByType(bookId, type)
 
     /** 대분류 > 소분류로 묶은 카테고리. 관리 화면과 입력 화면이 같이 쓴다. */
     fun observeCategoryTree(type: TransactionType): Flow<List<CategoryNode>> =
-        categoryDao.observeByType(type).map { it.toNodes() }
+        categoryDao.observeByType(bookId, type).map { it.toNodes() }
 
     /**
      * 자산 목록. 한도 사용액은 [today] 가 속한 달/해 기준이다.
@@ -146,6 +146,7 @@ class LedgerRepository(
     fun observeAccounts(today: LocalDate = LocalDate.now()): Flow<List<AccountBalance>> {
         val month = YearMonth.from(today)
         val balances = accountDao.observeBalances(
+            bookId = bookId,
             monthStart = month.atDay(1).toEpochDay(),
             monthEnd = month.atEndOfMonth().toEpochDay(),
             yearStart = LocalDate.of(today.year, 1, 1).toEpochDay(),
@@ -275,28 +276,9 @@ class LedgerRepository(
         }
     }
 
-    /** 자산 상세: 그 자산으로 들고 난 모든 내역. [onlyThisBook] 이면 지금 가계부에 적은 것만. */
-    fun observeAccountEntries(accountId: Long, period: LedgerPeriod, onlyThisBook: Boolean): Flow<List<AccountEntry>> =
-        transactionDao.observeForAccount(
-            bookId.takeIf { onlyThisBook }, accountId, period.start.toEpochDay(), period.end.toEpochDay(),
-        )
-
-    /**
-     * 자산 탭을 "이 가계부"로 볼 때 보여 줄 자산. 이 가계부 내역이나 고정 지출에 나온 자산과,
-     * 아직 어디에도 안 쓴 자산(방금 만든 것이 안 보이면 안 된다)이다.
-     * 체크카드를 썼으면 돈이 실제로 빠지는 연결 계좌도, 하위 자산을 썼으면 그 상위도 함께 보여 준다.
-     */
-    fun observeAccountIdsInBook(): Flow<Set<Long>> =
-        combine(accountDao.observeIdsUsedIn(bookId), accountDao.observeAll()) { used, all ->
-            val byId = all.associateBy { it.id }
-            buildSet {
-                addAll(used)
-                used.forEach { id ->
-                    byId[id]?.linkedAccountId?.let(::add)
-                    byId[id]?.parentId?.let(::add)
-                }
-            }
-        }
+    /** 자산 상세: 그 자산으로 들고 난 모든 내역. */
+    fun observeAccountEntries(accountId: Long, period: LedgerPeriod): Flow<List<AccountEntry>> =
+        transactionDao.observeForAccount(bookId, accountId, period.start.toEpochDay(), period.end.toEpochDay())
 
     fun observeAccountTransactions(
         period: LedgerPeriod,
@@ -332,7 +314,6 @@ class LedgerRepository(
     /** 이 카테고리에 직접 붙은 거래 수와 소분류 수. 삭제 전 이전이 필요한지 판단한다. */
     suspend fun categoryUsage(categoryId: Long): CategoryUsage = CategoryUsage(
         transactions = categoryDao.countTransactions(categoryId),
-        otherBookTransactions = categoryDao.countTransactionsOutside(categoryId, bookId),
         recurring = categoryDao.countRecurring(categoryId),
         children = categoryDao.countChildren(categoryId),
     )
@@ -350,7 +331,7 @@ class LedgerRepository(
     ): Result<Long> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
-        if (categoryDao.countSameName(type, trimmed, parentId, excludeId = 0L) > 0) {
+        if (categoryDao.countSameName(bookId, type, trimmed, parentId, excludeId = 0L) > 0) {
             return Result.failure(IllegalArgumentException("같은 이름이 이미 있습니다."))
         }
         val id = categoryDao.insert(
@@ -358,8 +339,9 @@ class LedgerRepository(
                 name = trimmed,
                 type = type,
                 colorArgb = colorArgb,
-                sortOrder = categoryDao.nextSortOrder(type, parentId),
+                sortOrder = categoryDao.nextSortOrder(bookId, type, parentId),
                 parentId = parentId,
+                bookId = bookId,
             )
         )
         return Result.success(id)
@@ -380,7 +362,7 @@ class LedgerRepository(
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("이름을 입력해 주세요."))
         val current = categoryDao.findById(id)
             ?: return Result.failure(IllegalStateException("카테고리를 찾을 수 없습니다."))
-        if (categoryDao.countSameName(current.type, trimmed, current.parentId, excludeId = id) > 0) {
+        if (categoryDao.countSameName(bookId, current.type, trimmed, current.parentId, excludeId = id) > 0) {
             return Result.failure(IllegalArgumentException("같은 이름이 이미 있습니다."))
         }
         categoryDao.update(current.copy(name = trimmed, colorArgb = colorArgb))
@@ -396,7 +378,7 @@ class LedgerRepository(
      * 매년 예산과 견줄 쓴 돈은 그 해 1월 1일부터 그 달 말일까지다. 지난달을 넘겨 보면 그때까지 얼마였는지 보인다.
      */
     fun observeBudget(month: YearMonth): Flow<BudgetSummary> = combine(
-        categoryDao.observeByType(TransactionType.EXPENSE),
+        categoryDao.observeByType(bookId, TransactionType.EXPENSE),
         observeOwnTotals(LedgerPeriod.Month(month)),
         observeOwnTotals(LedgerPeriod.Range(LocalDate.of(month.year, 1, 1), month.atEndOfMonth())),
         budgetDao.observeAll(bookId).map { it.budgetsFor(month) },
@@ -415,10 +397,10 @@ class LedgerRepository(
      * 직접 정하지 않은 카테고리는 밑 단계 예산의 합이다.
      */
     fun observeBudgetAmounts(period: LedgerPeriod): Flow<Map<Long, Long>> = when (period) {
-        is LedgerPeriod.Month -> combine(categoryDao.observeByType(TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
+        is LedgerPeriod.Month -> combine(categoryDao.observeByType(bookId, TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
             CategoryTree(c).rollUp(all.amountsFor(period.yearMonth), all.budgetsFor(period.yearMonth).keys)
         }
-        is LedgerPeriod.Year -> combine(categoryDao.observeByType(TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
+        is LedgerPeriod.Year -> combine(categoryDao.observeByType(bookId, TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
             CategoryTree(c).rollUp(all.amountsFor(period.year))
         }
         is LedgerPeriod.Range -> flowOf(emptyMap())
@@ -433,7 +415,7 @@ class LedgerRepository(
      */
     fun observeBudgetTotal(period: LedgerPeriod): Flow<Long?> = when (period) {
         // 맨 위 카테고리 예산만 더한다. 밑 단계 예산은 위 예산 안에서 나눈 몫이다.
-        is LedgerPeriod.Month -> combine(categoryDao.observeByType(TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
+        is LedgerPeriod.Month -> combine(categoryDao.observeByType(bookId, TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
             val tree = CategoryTree(c)
             val budgets = all.budgetsFor(period.yearMonth)
             fun of(unit: PeriodUnit) = tree.topSum(
@@ -441,7 +423,7 @@ class LedgerRepository(
             )
             (of(PeriodUnit.MONTH) + of(PeriodUnit.YEAR) / 12).takeIf { it > 0L }
         }
-        is LedgerPeriod.Year -> combine(categoryDao.observeByType(TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
+        is LedgerPeriod.Year -> combine(categoryDao.observeByType(bookId, TransactionType.EXPENSE), budgetDao.observeAll(bookId)) { c, all ->
             val tree = CategoryTree(c)
             tree.topSum(tree.rollUp(all.amountsFor(period.year))).takeIf { it > 0L }
         }
@@ -726,7 +708,7 @@ class LedgerRepository(
         performance?.validate()?.let { return Result.failure(it) }
         billing?.validate()?.let { return Result.failure(it) }
         validateParent(id = null, parentId = parentId)?.let { return Result.failure(it) }
-        if (accountDao.countSameName(trimmed, excludeId = 0L) > 0) {
+        if (accountDao.countSameName(trimmed, excludeId = 0L, bookId = bookId) > 0) {
             return Result.failure(IllegalArgumentException("같은 이름이 이미 있습니다."))
         }
         val newType = typeUnder(parentId, type)
@@ -788,7 +770,7 @@ class LedgerRepository(
         val current = accountDao.findById(id)
             ?: return Result.failure(IllegalStateException("자산을 찾을 수 없습니다."))
         validateParent(id = id, parentId = parentId)?.let { return Result.failure(it) }
-        if (accountDao.countSameName(trimmed, excludeId = id) > 0) {
+        if (accountDao.countSameName(trimmed, excludeId = id, bookId = current.bookId) > 0) {
             return Result.failure(IllegalArgumentException("같은 이름이 이미 있습니다."))
         }
         val newType = typeUnder(parentId, type)
@@ -870,7 +852,7 @@ class LedgerRepository(
      * 없으므로 null 로 부른다. 마지막 자산은 지울 수 없다(거래가 갈 곳이 없다).
      */
     suspend fun deleteAccount(id: Long, toId: Long?): Result<Unit> {
-        if (accountDao.count() <= 1) {
+        if (accountDao.count(bookId) <= 1) {
             return Result.failure(IllegalStateException("자산이 하나뿐이라 지울 수 없습니다."))
         }
         accountDao.deleteWithReassign(id, toId)
@@ -959,10 +941,8 @@ data class AccountPerformance(
 
 /** 삭제 다이얼로그가 무엇을 물어봐야 할지 정하는 근거. */
 data class CategoryUsage(
-    /** 이 카테고리에 직접 붙은 내역. 모든 가계부 것이다. */
+    /** 이 카테고리에 직접 붙은 내역. */
     val transactions: Int,
-    /** [transactions] 중 다른 가계부 것. */
-    val otherBookTransactions: Int,
     /** 이 카테고리를 쓰는 고정 지출. 내역을 고쳐도 고정 지출은 그대로라 따로 알린다. */
     val recurring: Int,
     val children: Int,

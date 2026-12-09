@@ -102,8 +102,7 @@ data class TransactionEntity(
     @ColumnInfo(name = "excluded_from_performance", defaultValue = "0")
     val excludedFromPerformance: Boolean = false,
     /**
-     * 어느 가계부의 내역인지. 자산과 카테고리는 모든 가계부가 같이 쓰고, 내역만 가계부마다 따로 본다.
-     * 잔액은 이 칸을 보지 않는다. 어느 가계부에 적었든 통장에서 나간 돈은 나간 돈이다.
+     * 어느 가계부의 내역인지. 자산·카테고리도 가계부마다 따로라, 내역은 늘 자기 가계부의 자산·카테고리를 가리킨다.
      */
     @ColumnInfo(name = "book_id", defaultValue = "1")
     val bookId: Long,

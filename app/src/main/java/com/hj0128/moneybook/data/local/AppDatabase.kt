@@ -44,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
         const val DB_NAME = "household.db"
 
         /** 백업을 복원할 때 이보다 새 버전에서 만든 파일은 받지 않는다(내려가는 마이그레이션이 없다). */
-        const val VERSION = 24
+        const val VERSION = 25
 
         /** 가계부 파일마다 하나. 한 파일을 두 번 열면 서로 바뀐 것을 모른다. */
         private val instances = mutableMapOf<String, AppDatabase>()
@@ -426,6 +426,17 @@ internal val MIGRATION_23_24 = object : Migration(23, 24) {
 }
 
 /**
+ * 24 → 25: 가계부끼리 아무것도 같이 쓰지 않는다. 카테고리에도 가계부 표시를 붙인다.
+ * 지금까지의 카테고리는 첫 가계부 것으로 두고, 다른 가계부에 나눠 주는 일은 [com.hj0128.moneybook.data.book.BookSplitter] 가 한다.
+ * (가계부 목록은 DB 밖에 있어 여기서는 알 수 없다.)
+ */
+internal val MIGRATION_24_25 = object : Migration(24, 25) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `categories` ADD COLUMN `book_id` INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+/**
  * 모든 마이그레이션. 앱과 마이그레이션 테스트가 같은 목록을 쓴다.
  * 위의 MIGRATION_* 보다 아래에 두어야 한다. 위에 두면 초기화 순서 때문에 null 이 담긴다.
  */
@@ -433,5 +444,5 @@ internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
     MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
     MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
-    MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24,
+    MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
 )

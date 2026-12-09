@@ -76,6 +76,8 @@ fun currentBookNameIfMany(): String? {
  * ViewModel 이 모두 버려지고, 새 화면은 새 가계부로 만들어진다. 프로세스는 그대로라 금방 뜬다.
  */
 fun Activity.reopenForBook() {
+    // 사람이 앱을 떠난 게 아니니 잠그지 않는다.
+    (application as MoneyBookApp).container.appLock.onReopening()
     startActivity(
         Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),

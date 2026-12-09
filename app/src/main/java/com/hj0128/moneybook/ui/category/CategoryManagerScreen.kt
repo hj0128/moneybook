@@ -603,9 +603,7 @@ private fun buildDeleteSummary(target: DeleteTarget): String {
     val parts = buildList {
         val usage = target.usage
         if (usage.transactions > 0) {
-            // 지금 가계부 목록에는 안 보이는 내역이 걸릴 수 있다. 어디 있는지 같이 적는다.
-            val outside = if (usage.otherBookTransactions > 0) "(다른 가계부 ${usage.otherBookTransactions}건)" else ""
-            add("내역 ${usage.transactions}건$outside")
+            add("내역 ${usage.transactions}건")
         }
         if (usage.recurring > 0) {
             add("고정 지출 ${usage.recurring}개")

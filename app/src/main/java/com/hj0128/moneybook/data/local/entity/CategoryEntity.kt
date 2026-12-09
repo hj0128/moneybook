@@ -43,6 +43,9 @@ data class CategoryEntity(
     /** 대분류면 null, 소분류면 부모 카테고리 id. */
     @ColumnInfo(name = "parent_id")
     val parentId: Long? = null,
+    /** 이 카테고리를 쓰는 가계부. 가계부마다 카테고리가 따로다. */
+    @ColumnInfo(name = "book_id", defaultValue = "1")
+    val bookId: Long = 1L,
 ) {
     val isTopLevel: Boolean get() = parentId == null
 

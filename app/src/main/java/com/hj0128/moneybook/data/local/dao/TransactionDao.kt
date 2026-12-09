@@ -568,7 +568,7 @@ interface TransactionDao {
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    /** 가계부를 지울 때. 자산·카테고리는 다른 가계부도 쓰니 남는다. */
+    /** 가계부를 지울 때. 자산·카테고리는 [com.hj0128.moneybook.di.AppContainer.deleteBook] 이 이어서 지운다. */
     @Query("DELETE FROM transactions WHERE book_id = :bookId")
     suspend fun deleteBook(bookId: Long)
 

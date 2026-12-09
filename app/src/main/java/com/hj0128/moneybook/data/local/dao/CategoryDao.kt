@@ -13,11 +13,11 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface CategoryDao {
 
-    @Query("SELECT * FROM categories ORDER BY sort_order ASC, id ASC")
-    fun observeAll(): Flow<List<CategoryEntity>>
+    @Query("SELECT * FROM categories WHERE book_id = :bookId ORDER BY sort_order ASC, id ASC")
+    fun observeAll(bookId: Long): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM categories WHERE type = :type ORDER BY sort_order ASC, id ASC")
-    fun observeByType(type: TransactionType): Flow<List<CategoryEntity>>
+    @Query("SELECT * FROM categories WHERE book_id = :bookId AND type = :type ORDER BY sort_order ASC, id ASC")
+    fun observeByType(bookId: Long, type: TransactionType): Flow<List<CategoryEntity>>
 
     /** 상세 화면 제목용. 카테고리가 지워지면 null 이 흘러온다. */
     @Query("SELECT * FROM categories WHERE id = :id")
@@ -30,26 +30,24 @@ interface CategoryDao {
     @Query(
         """
         SELECT COUNT(*) FROM categories
-        WHERE type = :type
+        WHERE book_id = :bookId
+          AND type = :type
           AND name = :name
           AND id != :excludeId
           AND ((:parentId IS NULL AND parent_id IS NULL) OR parent_id = :parentId)
         """
     )
     suspend fun countSameName(
+        bookId: Long,
         type: TransactionType,
         name: String,
         parentId: Long?,
         excludeId: Long,
     ): Int
 
-    /** 이 카테고리에 '직접' 붙은 내역 수. 소분류 것은 세지 않는다. 카테고리는 모든 가계부가 함께 쓰니 가계부를 가리지 않는다. */
+    /** 이 카테고리에 '직접' 붙은 내역 수. 소분류 것은 세지 않는다. */
     @Query("SELECT COUNT(*) FROM transactions WHERE category_id = :categoryId")
     suspend fun countTransactions(categoryId: Long): Int
-
-    /** 그중 [bookId] 가 아닌 가계부의 내역 수. 지금 가계부 목록에 안 보이는 내역이 왜 걸리는지 알려 준다. */
-    @Query("SELECT COUNT(*) FROM transactions WHERE category_id = :categoryId AND book_id != :bookId")
-    suspend fun countTransactionsOutside(categoryId: Long, bookId: Long): Int
 
     /** 이 카테고리를 쓰는 고정 지출 수. 안 세면 그냥 지워져서 고정 지출이 다음 달부터 미분류로 들어간다. */
     @Query("SELECT COUNT(*) FROM recurring WHERE category_id = :categoryId")
@@ -69,6 +67,10 @@ interface CategoryDao {
 
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    /** 가계부를 지울 때 그 가계부 카테고리도 지운다. */
+    @Query("DELETE FROM categories WHERE book_id = :bookId")
+    suspend fun deleteBook(bookId: Long)
 
     /**
      * 이전 후 삭제.
@@ -91,11 +93,12 @@ interface CategoryDao {
     @Query(
         """
         SELECT COALESCE(MAX(sort_order) + 1, 0) FROM categories
-        WHERE type = :type
+        WHERE book_id = :bookId
+          AND type = :type
           AND ((:parentId IS NULL AND parent_id IS NULL) OR parent_id = :parentId)
         """
     )
-    suspend fun nextSortOrder(type: TransactionType, parentId: Long?): Int
+    suspend fun nextSortOrder(bookId: Long, type: TransactionType, parentId: Long?): Int
 
     @Query("UPDATE categories SET sort_order = :sortOrder WHERE id = :id")
     suspend fun updateSortOrder(id: Long, sortOrder: Int)

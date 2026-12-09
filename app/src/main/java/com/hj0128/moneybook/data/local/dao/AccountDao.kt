@@ -16,9 +16,6 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface AccountDao {
 
-    @Query("SELECT * FROM accounts ORDER BY sort_order ASC, id ASC")
-    fun observeAll(): Flow<List<AccountEntity>>
-
     /**
      * 잔액은 따로 저장하지 않고 항상 거래에서 계산한다.
      * 잔액 컬럼을 두면 거래 수정/삭제 때마다 동기화가 어긋나 결국 틀린 숫자가 남는다.
@@ -109,6 +106,7 @@ interface AccountDao {
         FROM accounts AS a
         LEFT JOIN accounts AS p ON p.id = a.parent_id
         LEFT JOIN accounts AS l ON l.id = a.linked_account_id
+        WHERE a.book_id = :bookId
         ORDER BY COALESCE(p.sort_order, a.sort_order) ASC,
                  COALESCE(a.parent_id, a.id) ASC,
                  a.parent_id IS NOT NULL ASC,
@@ -116,6 +114,7 @@ interface AccountDao {
         """
     )
     fun observeBalances(
+        bookId: Long,
         monthStart: Long,
         monthEnd: Long,
         yearStart: Long,
@@ -196,33 +195,19 @@ interface AccountDao {
         insertExclusions(categoryIds.map { PerformanceExclusionEntity(accountId, it) })
     }
 
-    /**
-     * 그 가계부에서 쓴 자산과, 그 가계부에서 만든 자산. 자산 탭을 가계부별로 볼 때 고른다.
-     * 거래가 없는 자산까지 모든 가계부에 보이면 다른 가계부 것이 섞여 보인다.
-     */
-    @Query(
-        """
-        SELECT account_id FROM transactions WHERE book_id = :bookId
-        UNION SELECT to_account_id FROM transactions WHERE book_id = :bookId AND to_account_id IS NOT NULL
-        UNION SELECT account_id FROM recurring WHERE book_id = :bookId
-        UNION SELECT to_account_id FROM recurring WHERE book_id = :bookId AND to_account_id IS NOT NULL
-        UNION SELECT id FROM accounts WHERE book_id = :bookId
-        """
-    )
-    fun observeIdsUsedIn(bookId: Long): Flow<List<Long>>
-
-    /** 가계부를 지울 때 그 가계부에서 만든 자산을 남는 가계부로 넘긴다. */
-    @Query("UPDATE accounts SET book_id = :toBookId WHERE book_id = :fromBookId")
-    suspend fun moveBook(fromBookId: Long, toBookId: Long)
+    /** 가계부를 지울 때 그 가계부 자산도 지운다. 내역·고정 지출을 먼저 지운 뒤에 부른다. */
+    @Query("DELETE FROM accounts WHERE book_id = :bookId")
+    suspend fun deleteBook(bookId: Long)
 
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun findById(id: Long): AccountEntity?
 
-    @Query("SELECT COUNT(*) FROM accounts")
-    suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM accounts WHERE book_id = :bookId")
+    suspend fun count(bookId: Long): Int
 
-    @Query("SELECT COUNT(*) FROM accounts WHERE name = :name AND id != :excludeId")
-    suspend fun countSameName(name: String, excludeId: Long): Int
+    /** 가계부마다 따로 등록하니 이름이 겹치는지는 그 가계부 안에서만 본다. */
+    @Query("SELECT COUNT(*) FROM accounts WHERE name = :name AND id != :excludeId AND book_id = :bookId")
+    suspend fun countSameName(name: String, excludeId: Long, bookId: Long): Int
 
     /**
      * 이 자산이 쓰인 거래 수. 이체는 출금/입금 어느 쪽이든 걸린다.
