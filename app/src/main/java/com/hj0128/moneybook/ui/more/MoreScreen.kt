@@ -8,6 +8,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.hj0128.moneybook.data.prefs.LockTimeout
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.twotone.Timer
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.twotone.AutoStories
 import androidx.compose.material.icons.twotone.Category
@@ -83,6 +89,13 @@ class MoreViewModel(
         viewModelScope.launch { lock.setBiometric(on) }
     }
 
+    val lockTimeout: StateFlow<LockTimeout> = lock.lockTimeout
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LockTimeout.IMMEDIATE)
+
+    fun setLockTimeout(value: LockTimeout) {
+        viewModelScope.launch { lock.setLockTimeout(value) }
+    }
+
     val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -140,6 +153,7 @@ private enum class PinFlow { NEW, DISABLE, CHANGE_VERIFY, CHANGE_NEW }
 private fun AppLockSection(viewModel: MoreViewModel) {
     val enabled by viewModel.lockEnabled.collectAsStateWithLifecycle()
     val biometric by viewModel.biometric.collectAsStateWithLifecycle()
+    val timeout by viewModel.lockTimeout.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var flow by remember { mutableStateOf<PinFlow?>(null) }
 
@@ -163,6 +177,7 @@ private fun AppLockSection(viewModel: MoreViewModel) {
                 modifier = Modifier.toggleable(value = biometric, role = Role.Switch, onValueChange = viewModel::setBiometric),
             )
         }
+        LockTimeoutRow(selected = timeout, onSelect = viewModel::setLockTimeout)
         MenuRow(Icons.TwoTone.Password, BadgeColors.indigo, "비밀번호 바꾸기") { flow = PinFlow.CHANGE_VERIFY }
     }
 
@@ -180,6 +195,41 @@ private fun AppLockSection(viewModel: MoreViewModel) {
             onDismiss = { flow = null },
         )
     }
+}
+
+/** 잠금 시간. 누르면 바로 / 1분 / 5분 중에서 고른다. 고른 값은 줄 오른쪽에 보인다. */
+@Composable
+private fun LockTimeoutRow(selected: LockTimeout, onSelect: (LockTimeout) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ListItem(
+        leadingContent = { IconBadge(Icons.TwoTone.Timer, BadgeColors.orange) },
+        headlineContent = { Text("잠금 시간") },
+        trailingContent = {
+            // 고른 값 옆에서 메뉴가 열리도록 값에 붙인다.
+            Box {
+                Text(
+                    text = selected.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    LockTimeout.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(if (option == LockTimeout.IMMEDIATE) "나가면 바로" else "${option.label} 뒤") },
+                            trailingIcon = {
+                                if (option == selected) Icon(Icons.Rounded.Check, contentDescription = "선택됨")
+                            },
+                            onClick = {
+                                expanded = false
+                                onSelect(option)
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        modifier = Modifier.clickable { expanded = true },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

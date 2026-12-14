@@ -390,6 +390,24 @@ class LedgerViewModel(
         }
     }
 
+    /**
+     * 방금 새로 저장한 내역의 날짜. 일별 목록이 그 날로 옮겨 가 저장된 줄을 바로 보여 준다.
+     * 보던 자리에 그대로 있으면 저장됐는지 알려고 스크롤을 올려야 한다. 한 번 옮기면 지운다.
+     */
+    private val _savedDate = MutableStateFlow<LocalDate?>(null)
+    val savedDate: StateFlow<LocalDate?> = _savedDate.asStateFlow()
+
+    /** 다른 달 날짜로 썼으면 그 달로 넘어간다. 걸러 보던 중이면 방금 쓴 줄이 숨지 않게 전체로 푼다. */
+    fun showSaved(date: LocalDate) {
+        _yearMonth.value = YearMonth.from(date)
+        _dailyFilter.value = DailyFilter.ALL
+        _savedDate.value = date
+    }
+
+    fun consumeSaved() {
+        _savedDate.value = null
+    }
+
     /** 월별 탭에서 한 달을 누르면 그 달의 일별 목록으로 넘어간다. */
     fun openMonth(monthValue: Int) {
         _yearMonth.value = YearMonth.of(_yearMonth.value.year, monthValue)

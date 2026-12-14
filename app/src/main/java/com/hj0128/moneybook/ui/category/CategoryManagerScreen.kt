@@ -408,8 +408,9 @@ private fun EmptyChildren(parentName: String) {
     }
 }
 
+/** 카테고리 이름·색 정하기. 내역 화면의 카테고리 고르는 창에서도 같은 창을 쓴다. */
 @Composable
-private fun CategoryEditDialog(
+internal fun CategoryEditDialog(
     target: CategoryEditTarget,
     errorMessage: String?,
     onDismiss: () -> Unit,

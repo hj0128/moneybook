@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -11,7 +12,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +32,8 @@ private val Context.lockStore: DataStore<Preferences> by preferencesDataStore(na
  *
  * 비밀번호는 그대로 두지 않고 소금을 친 해시만 둔다. 가계부 데이터 파일과도 따로 두어 백업 파일에 섞이지 않는다.
  * 잠금은 앱을 새로 켰을 때, 앱이 화면에서 사라졌을 때(다른 앱으로 가거나 폰 화면이 꺼질 때) 건다.
- * 잠깐 나갔다 와도 예외 없이 다시 묻는다.
+ * [LockTimeout] 을 정해 두면 그만큼 안에 돌아온 것은 넘어간다(인증번호를 보러 문자 앱에 다녀오는 경우).
+ * 폰 화면이 꺼지는 것은 시간과 상관없이 바로 잠근다.
  */
 class AppLockRepository(context: Context) {
 
@@ -64,13 +70,49 @@ class AppLockRepository(context: Context) {
         reopening = true
     }
 
-    /** 앱이 화면에서 사라졌다. 돌아오면 바로 묻는다. */
+    /** 나갔다가 이만큼 안에 돌아오면 묻지 않는다. 앱이 나갈 때 바로 읽어야 해서 값을 들고 있는다. */
+    @Volatile
+    private var timeout: LockTimeout = LockTimeout.IMMEDIATE
+
+    /** 앱이 화면에서 사라진 시각(부팅 뒤 흐른 시간). 돌아왔을 때 얼마나 나가 있었는지 센다. */
+    @Volatile
+    private var leftAt: Long? = null
+
+    val lockTimeout: Flow<LockTimeout> = store.data.map { prefs ->
+        LockTimeout.entries.firstOrNull { it.name == prefs[KEY_TIMEOUT] } ?: LockTimeout.IMMEDIATE
+    }
+
+    init {
+        // 저장해 둔 잠금 시간을 읽어 둔다. 몇 바이트짜리 파일이라 앱을 켜는 동안 끝난다.
+        // lockTimeout 이 만들어진 뒤여야 해서 여기 둔다.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            lockTimeout.collect { timeout = it }
+        }
+    }
+
+    suspend fun setLockTimeout(value: LockTimeout) {
+        store.edit { it[KEY_TIMEOUT] = value.name }
+        timeout = value
+    }
+
+    /** 앱이 화면에서 사라졌다. 바로 잠그는 설정이면 지금, 아니면 돌아올 때 걸린 시간을 보고 정한다. */
     fun onBackground() {
         if (reopening) {
             reopening = false
             return
         }
-        _locked.value = true
+        if (timeout == LockTimeout.IMMEDIATE) {
+            _locked.value = true
+        } else {
+            leftAt = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** 앱이 다시 화면에 나온다. 정한 시간보다 오래 나가 있었으면 잠근다. 화면을 그리기 전에 불러야 한다. */
+    fun onForeground() {
+        val left = leftAt ?: return
+        leftAt = null
+        if (SystemClock.elapsedRealtime() - left >= timeout.millis) _locked.value = true
     }
 
     suspend fun unlock(pin: String): Boolean {
@@ -124,5 +166,13 @@ class AppLockRepository(context: Context) {
         private val KEY_HASH = stringPreferencesKey("pin_hash")
         private val KEY_SALT = stringPreferencesKey("pin_salt")
         private val KEY_BIOMETRIC = booleanPreferencesKey("biometric")
+        private val KEY_TIMEOUT = stringPreferencesKey("lock_timeout")
     }
+}
+
+/** 나갔다 와도 묻지 않는 시간. */
+enum class LockTimeout(val label: String, val millis: Long) {
+    IMMEDIATE("바로", 0L),
+    ONE_MINUTE("1분", 60_000L),
+    FIVE_MINUTES("5분", 300_000L),
 }

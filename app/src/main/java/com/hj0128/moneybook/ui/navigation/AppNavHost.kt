@@ -356,8 +356,12 @@ private fun AppNavGraph(
         composable(Routes.ENTRY) {
             EntryScreen(
                 onClose = { navController.popBackStack() },
-                // 저장 후에도 목록으로 돌아간다. 목록은 Flow 라서 따로 새로고침할 필요가 없다.
-                onSaved = { navController.popBackStack() },
+                // 목록은 Flow 라 저절로 새로 들어온다. 다만 보던 자리에 그대로 있으면 저장됐는지 안 보여서
+                // 방금 쓴 날짜로 옮겨 준다.
+                onSaved = { date ->
+                    date?.let(ledgerViewModel::showSaved)
+                    navController.popBackStack()
+                },
             )
         }
         composable(

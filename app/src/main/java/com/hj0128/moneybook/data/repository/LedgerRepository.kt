@@ -464,8 +464,8 @@ class LedgerRepository(
     ): Long {
         // 할인으로 다 깎였으면 0원일 수 있다.
         require(amount > 0 || (amount == 0L && discount > 0)) { "금액은 0보다 커야 합니다." }
+        // 입금 자산이 없으면 내 자산이 아닌 곳으로 보낸 이체다. 출금 자산에서만 빠지고 지출로는 세지 않는다.
         if (type == TransactionType.TRANSFER) {
-            requireNotNull(toAccountId) { "이체는 입금 자산이 필요합니다." }
             require(toAccountId != accountId) { "출금 자산과 입금 자산이 같습니다." }
         }
         return transactionDao.insert(
@@ -513,9 +513,7 @@ class LedgerRepository(
             return Result.failure(IllegalArgumentException("금액은 0보다 커야 합니다."))
         }
         if (type == TransactionType.TRANSFER) {
-            if (toAccountId == null) {
-                return Result.failure(IllegalArgumentException("이체는 입금 자산이 필요합니다."))
-            }
+            // 입금 자산이 없으면 내 자산이 아닌 곳으로 보낸 이체다.
             if (toAccountId == accountId) {
                 return Result.failure(IllegalArgumentException("출금 자산과 입금 자산이 같습니다."))
             }
@@ -535,6 +533,8 @@ class LedgerRepository(
                 memo = memo.trim(),
                 excludedFromPerformance = excludedFromPerformance && type.affectsPerformance,
                 discount = if (type == TransactionType.EXPENSE) discount else 0L,
+                // 내역 화면에서 다른 가계부를 골랐으면 그 가계부의 저장소로 고친다. 그러면 그 가계부로 옮겨진다.
+                bookId = bookId,
             )
         )
         return Result.success(Unit)
@@ -591,8 +591,8 @@ class LedgerRepository(
                 recurringId = original?.recurringId,
                 // 줄마다 따로 뺀다. 줄마다 카드가 다를 수 있고, 같은 카드여도 상품권 줄만 빼고 싶을 때가 있다.
                 excludedFromPerformance = part.excludedFromPerformance && type.affectsPerformance,
-                // 고치는 내역은 원래 가계부에 남는다.
-                bookId = original?.bookId ?: bookId,
+                // 이 저장소의 가계부에 둔다. 내역 화면에서 다른 가계부를 골랐으면 그쪽으로 옮겨진다.
+                bookId = bookId,
                 discount = if (type == TransactionType.EXPENSE) part.discount else 0L,
             )
         }
@@ -641,7 +641,7 @@ class LedgerRepository(
     ): Result<Unit> {
         if (amount <= 0) return Result.failure(IllegalArgumentException("금액은 0보다 커야 합니다."))
         val transfer = type == TransactionType.TRANSFER
-        if (transfer && (toAccountId == null || toAccountId == accountId)) {
+        if (transfer && toAccountId == accountId) {
             return Result.failure(IllegalArgumentException("출금 자산과 입금 자산을 확인해 주세요."))
         }
         // 이미 들어간 칸(그 달, 그 해)으로 되돌리면 그 칸이 한 번 더 들어간다.

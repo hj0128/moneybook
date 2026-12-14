@@ -61,18 +61,21 @@ class AppContainer(context: Context) {
     private val repositories = mutableMapOf<Long, LedgerRepository>()
 
     val ledgerRepository: LedgerRepository
-        get() = synchronized(repositories) {
-            repositories.getOrPut(currentBookId) {
-                LedgerRepository(
-                    transactionDao = database.transactionDao(),
-                    categoryDao = database.categoryDao(),
-                    accountDao = database.accountDao(),
-                    recurringDao = database.recurringDao(),
-                    budgetDao = database.budgetDao(),
-                    bookId = currentBookId,
-                )
-            }
+        get() = repositoryFor(currentBookId)
+
+    /** [bookId] 가계부의 저장소. 내역 화면에서 다른 가계부에 적거나 옮길 때 쓴다. */
+    fun repositoryFor(bookId: Long): LedgerRepository = synchronized(repositories) {
+        repositories.getOrPut(bookId) {
+            LedgerRepository(
+                transactionDao = database.transactionDao(),
+                categoryDao = database.categoryDao(),
+                accountDao = database.accountDao(),
+                recurringDao = database.recurringDao(),
+                budgetDao = database.budgetDao(),
+                bookId = bookId,
+            )
         }
+    }
 
     /** 백업은 앱 전체(모든 가계부), CSV 내보내기는 지금 보는 가계부다. */
     val backupManager: BackupManager

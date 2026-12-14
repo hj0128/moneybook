@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +58,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -75,6 +81,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +113,11 @@ import com.hj0128.moneybook.ui.designsystem.theme.moneyDisplay
 import com.hj0128.moneybook.ui.designsystem.theme.moneyRow
 import com.hj0128.moneybook.ui.designsystem.component.ConfirmDialog
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
-import com.hj0128.moneybook.ui.book.currentBookNameIfMany
+import com.hj0128.moneybook.data.book.LedgerBook
+import com.hj0128.moneybook.ui.book.BookDot
+import androidx.compose.material.icons.rounded.Add
+import com.hj0128.moneybook.ui.category.CategoryEditTarget
+import com.hj0128.moneybook.ui.category.CategoryEditDialog
 import com.hj0128.moneybook.ui.designsystem.component.limitSummary
 import com.hj0128.moneybook.ui.designsystem.component.performanceSummary
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
@@ -149,7 +161,8 @@ private sealed interface EntrySheet {
 @Composable
 fun EntryScreen(
     onClose: () -> Unit,
-    onSaved: () -> Unit,
+    /** 저장하거나 지운 뒤. 새로 쓴 내역이면 그 날짜를 넘긴다. 목록이 그 날로 옮겨 간다. */
+    onSaved: (savedNewDate: LocalDate?) -> Unit,
     modifier: Modifier = Modifier,
     editingId: Long? = null,
     recurringId: Long? = null,
@@ -177,10 +190,35 @@ fun EntryScreen(
 
     // 저장이나 삭제가 끝나면 화면을 닫는다.
     LaunchedEffect(state.isSaved, state.isDeleted) {
-        if (state.isSaved || state.isDeleted) onSaved()
+        if (state.isSaved || state.isDeleted) {
+            // 다른 가계부에 적었으면 보던 목록에는 없으니 옮길 곳이 없다.
+            val isNew = state.isSaved && !state.isEditing && !state.isEditingRecurring && state.bookId == state.startBookId
+            onSaved(state.date.takeIf { isNew })
+        }
     }
+    var choosingBook by remember { mutableStateOf(false) }
+    if (choosingBook) {
+        EntryBookSheet(
+            books = state.books,
+            selectedId = state.bookId,
+            onPick = { id ->
+                choosingBook = false
+                viewModel.selectBook(id)
+            },
+            onDismiss = { choosingBook = false },
+        )
+    }
+    val snackbarScope = rememberCoroutineScope()
     LaunchedEffect(state.errorMessage) {
-        state.errorMessage?.let { snackbarHostState.showSnackbar(it) }
+        // 보여 준 뒤 지운다. 남겨 두면 같은 이유로 다시 눌렀을 때 아무것도 안 뜬다.
+        // 지우면 이 효과가 다시 돌므로 알림은 바깥 범위에서 띄운다. 안 그러면 뜨자마자 닫힌다.
+        state.errorMessage?.let { message ->
+            viewModel.errorShown()
+            snackbarScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            }
+        }
     }
 
     Scaffold(
@@ -196,12 +234,24 @@ fun EntryScreen(
                         else -> "내역 추가"
                     }
                     // 가계부가 여러 권이면 어디에 적는지 붙인다. 엉뚱한 가계부에 적고 나서야 알면 늦다.
-                    val book = currentBookNameIfMany()
-                    Text(
-                        text = if (book != null) "$action · $book" else action,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    // 누르면 다른 가계부를 고른다. 이미 쓴 내역이면 그 가계부로 옮긴다.
+                    val book = state.bookName
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = if (state.canPickBook) {
+                            Modifier.clickable(onClickLabel = "가계부 고르기") { dismissInputs(); choosingBook = true }
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        Text(
+                            text = if (book != null) "$action · $book" else action,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (state.canPickBook) Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
@@ -261,7 +311,8 @@ fun EntryScreen(
                             onClick = { dismissInputs(); sheet = EntrySheet.Category() },
                         )
                     }
-                    if (!state.isTransfer) {
+                    // 내 자산이 아닌 곳으로 보낸 이체는 누구에게 보냈는지 적을 칸이 필요하다.
+                    if (!state.isTransfer || state.toOutside) {
                         InputRow(
                             label = "거래처",
                             value = state.merchant,
@@ -299,6 +350,7 @@ fun EntryScreen(
                             allowNone = !state.isEditingRecurring,
                             onOpen = dismissInputs,
                             onSelect = viewModel::setRepeatUnit,
+                            onPickDay = viewModel::setRepeatDay,
                         )
                         // 반복을 고른 뒤에만. 은행 자동이체·월급처럼 주말이면 밀리는 것을 그대로 적는다.
                         if (state.repeatUnit != null) {
@@ -317,7 +369,7 @@ fun EntryScreen(
                         )
                         PickerRow(
                             label = "입금 자산",
-                            value = state.selectedToAccountName,
+                            value = if (state.toOutside) OutsideLabel else state.selectedToAccountName,
                             divider = false,
                             onClick = {
                                 dismissInputs()
@@ -442,12 +494,21 @@ fun EntryScreen(
                 sheet = null
             },
             onDismiss = { sheet = null },
+            onAdd = viewModel::addCategory,
+            onEdit = viewModel::editCategory,
         )
 
         is EntrySheet.Account -> PickerSheet(
             title = open.title,
             onDismiss = { sheet = null },
         ) {
+            // 이체의 입금 쪽은 내 자산이 아닐 수 있다. 다른 사람 계좌로 보낸 돈이다.
+            if (open.target == AccountTarget.TO && open.partIndex == null) {
+                OutsideOption(selected = state.toOutside) {
+                    viewModel.selectToOutside()
+                    sheet = null
+                }
+            }
             AccountSheetContent(
                 state = state,
                 target = open.target,
@@ -751,8 +812,10 @@ private fun RepeatRow(
     allowNone: Boolean,
     onOpen: () -> Unit,
     onSelect: (RepeatUnit?) -> Unit,
+    onPickDay: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var pickingDay by remember { mutableStateOf(false) }
     // 메뉴를 줄 바로 아래에 띄우려고 Box 로 감싼다. 줄과 구분선은 Column 에 담아야 Box 안에서 겹치지 않는다.
     Box {
         Column {
@@ -785,9 +848,63 @@ private fun RepeatRow(
                     expanded = false
                     onSelect(unit)
                 }
+                // 이번 날짜와 매달 넣을 날이 다를 때. 5일 결제가 주말이라 7일에 나간 달에 쓴다.
+                if (unit == RepeatUnit.MONTH) {
+                    RepeatOption(text = "매월 다른 날…", checked = false) {
+                        expanded = false
+                        pickingDay = true
+                    }
+                }
             }
         }
     }
+    if (pickingDay) {
+        val current = if (selected == RepeatUnit.MONTH) anchor.dayOfMonth else date.dayOfMonth
+        MonthDayDialog(
+            selected = current,
+            onPick = { day ->
+                pickingDay = false
+                onPickDay(day)
+            },
+            onDismiss = { pickingDay = false },
+        )
+    }
+}
+
+/** 1일부터 31일까지 한 칸씩. 고르면 바로 닫힌다. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MonthDayDialog(selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("매월 며칠") },
+        text = {
+            FlowRow(maxItemsInEachRow = 7, modifier = Modifier.fillMaxWidth()) {
+                (1..31).forEach { day ->
+                    val isSelected = day == selected
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(CircleShape)
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .clickable { onPick(day) },
+                    ) {
+                        Text(
+                            text = "$day",
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+                // 마지막 줄(29~31)이 7칸 폭을 나눠 갖지 않게 빈 칸으로 채운다.
+                repeat(4) { Spacer(Modifier.weight(1f)) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
 }
 
 @Composable
@@ -988,7 +1105,13 @@ private fun CategoryPickerSheet(
     selectedId: Long?,
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit,
+    onAdd: (name: String, colorArgb: Int, parentId: Long?, onResult: (Result<Long>) -> Unit) -> Unit,
+    onEdit: (id: Long, name: String, colorArgb: Int, onResult: (Result<Unit>) -> Unit) -> Unit,
 ) {
+    // 찾는 카테고리가 없으면 여기서 바로 만든다(만들면 바로 고른다). 길게 누르면 이름·색을 고친다.
+    // 지우기와 순서 바꾸기는 더보기의 카테고리 관리에서 한다. 내역을 옮겨야 해서 여기서 하기엔 무겁다.
+    var editTarget by remember { mutableStateOf<CategoryEditTarget?>(null) }
+    var editError by remember { mutableStateOf<String?>(null) }
     // 이미 고른 소분류가 있으면 그 대분류를 펼쳐 둔다. 다시 열었을 때 어디 있었는지 바로 보인다.
     // 펼칠 수 있는 건 소분류가 있는 대분류뿐이다.
     var focusedId by remember {
@@ -1023,8 +1146,10 @@ private fun CategoryPickerSheet(
                             onClick = {
                                 if (node.hasChildren) focusedId = node.category.id else onPick(node.category.id)
                             },
+                            onLongClick = { editTarget = CategoryEditTarget.Edit(node.category) },
                         )
                     }
+                    AddCategoryItem { editTarget = CategoryEditTarget.NewTopLevel }
                 }
                 Column(
                     modifier = Modifier
@@ -1040,6 +1165,7 @@ private fun CategoryPickerSheet(
                                 category = category,
                                 selected = category.id == selectedId,
                                 onClick = { onPick(category.id) },
+                                onLongClick = { editTarget = CategoryEditTarget.Edit(category) },
                             )
                         } else {
                             // 세 번째 단계가 있으면 두 번째 단계는 소제목이고, 그 밑을 고른다.
@@ -1049,15 +1175,67 @@ private fun CategoryPickerSheet(
                                     category = leaf,
                                     selected = leaf.id == selectedId,
                                     onClick = { onPick(leaf.id) },
+                                    onLongClick = { editTarget = CategoryEditTarget.Edit(leaf) },
                                     indented = true,
                                 )
                             }
                         }
                     }
+                    focused?.let { parent ->
+                        AddCategoryItem { editTarget = CategoryEditTarget.NewChild(parent.category) }
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
+    }
+
+    editTarget?.let { target ->
+        fun close() {
+            editTarget = null
+            editError = null
+        }
+        CategoryEditDialog(
+            target = target,
+            errorMessage = editError,
+            onDismiss = ::close,
+            onSubmit = { name, color ->
+                when (target) {
+                    is CategoryEditTarget.Edit -> onEdit(target.category.id, name, color) { result ->
+                        result.onSuccess { close() }.onFailure { editError = it.message }
+                    }
+                    else -> {
+                        val parentId = (target as? CategoryEditTarget.NewChild)?.parent?.id
+                        onAdd(name, color, parentId) { result ->
+                            result.onSuccess { id -> close(); onPick(id) }.onFailure { editError = it.message }
+                        }
+                    }
+                }
+            },
+            onErrorShown = { editError = null },
+        )
+    }
+}
+
+/** 카테고리 고르는 창 각 칸 맨 아래의 "+ 추가". */
+@Composable
+private fun AddCategoryItem(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "카테고리 추가", onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = Spacing.m + Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Add,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.width(Spacing.s))
+        Text("추가", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -1076,13 +1254,16 @@ private fun ParentItem(
     focused: Boolean,
     holdsSelection: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (focused) BottomSheetDefaults.ContainerColor else Color.Transparent)
-            .clickable(
+            .combinedClickable(
                 onClickLabel = if (node.hasChildren) "${node.category.name} 펼치기" else "${node.category.name} 선택",
+                onLongClickLabel = "${node.category.name} 고치기",
+                onLongClick = onLongClick,
                 onClick = onClick,
             )
             .heightIn(min = 52.dp)
@@ -1143,6 +1324,7 @@ private fun CategoryOption(
     category: CategoryEntity,
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     /** 세 번째 단계. 소제목 밑에 들여 써서, 소제목이 없는 바로 아래 단계와 섞여 보이지 않게 한다. */
     indented: Boolean = false,
 ) {
@@ -1153,7 +1335,7 @@ private fun CategoryOption(
             .padding(start = if (indented) Spacing.m + Spacing.l else Spacing.m, end = Spacing.m, top = Spacing.xxs, bottom = Spacing.xxs)
             .clip(MaterialTheme.shapes.medium)
             .background(if (selected) color.copy(alpha = 0.16f) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .combinedClickable(onLongClickLabel = "${category.name} 고치기", onLongClick = onLongClick, onClick = onClick)
             .heightIn(min = 52.dp)
             .padding(horizontal = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
@@ -1674,10 +1856,20 @@ private fun PartMemoField(
 /** 저장 버튼. 키패드가 접혀 있어도 눌러야 하므로 키패드 밖에 둔다. */
 @Composable
 private fun SaveBar(onSave: () -> Unit, enabled: Boolean) {
+    // 덜 채웠으면 회색으로 보이되 누를 수는 있다. 누르면 무엇이 빠졌는지 아래에 알려 준다.
+    // 그냥 막아 두면 왜 안 되는지 알 길이 없다.
+    val colors = if (enabled) {
+        ButtonDefaults.buttonColors()
+    } else {
+        ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+            contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        )
+    }
     Surface(tonalElevation = 2.dp) {
         Button(
             onClick = onSave,
-            enabled = enabled,
+            colors = colors,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.l, vertical = Spacing.s)
@@ -1764,3 +1956,82 @@ private fun DatePickerSheet(
 }
 
 private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
+
+/** 적을 가계부 고르기. 가계부 바꾸기 창과 같은 모양이지만, 고르면 이 내역만 그 가계부로 간다. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EntryBookSheet(
+    books: List<LedgerBook>,
+    selectedId: Long,
+    onPick: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetTitle("가계부")
+        books.forEach { book ->
+            val selected = book.id == selectedId
+            ListItem(
+                leadingContent = { BookDot(book.colorArgb) },
+                headlineContent = { Text(book.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                trailingContent = if (selected) {
+                    { Icon(Icons.Rounded.Check, contentDescription = "선택됨", tint = MaterialTheme.colorScheme.primary) }
+                } else {
+                    null
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable { if (selected) onDismiss() else onPick(book.id) },
+            )
+        }
+        Spacer(Modifier.height(Spacing.l))
+    }
+}
+
+private const val OutsideLabel = "내 자산 아님"
+
+/** 이체 입금 자산 맨 위의 "내 자산 아님". 자산 줄과 같은 모양으로, 동그라미에는 바깥으로 나가는 화살표를 둔다. */
+@Composable
+private fun OutsideOption(selected: Boolean, onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.outline
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.m, vertical = Spacing.xxs)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) color.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = Spacing.m, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(color),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(Spacing.m))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = OutsideLabel,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Text(
+                text = "지출에는 넣지 않습니다",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (selected) {
+            Icon(Icons.Rounded.Check, contentDescription = "선택됨", modifier = Modifier.size(20.dp))
+        }
+    }
+}

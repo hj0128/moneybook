@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hj0128.moneybook.appContainer
+import com.hj0128.moneybook.data.book.LedgerBook
 import com.hj0128.moneybook.data.local.entity.CategoryEntity
 import com.hj0128.moneybook.data.model.AccountBalance
 import com.hj0128.moneybook.data.model.CategoryNode
@@ -16,7 +17,9 @@ import com.hj0128.moneybook.data.model.selectableAccounts
 import com.hj0128.moneybook.data.model.toAccountNodes
 import com.hj0128.moneybook.data.repository.LedgerRepository
 import com.hj0128.moneybook.data.repository.PaymentPart
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -58,6 +61,13 @@ data class EntryUiState(
     val parts: List<SplitPart> = emptyList(),
     /** 키패드가 무엇을 적는 중인지. null 이면 총액, 숫자면 그 번째 줄의 금액. */
     val keypadTarget: Int? = null,
+    /** 이체를 내 자산이 아닌 곳(다른 사람 계좌)으로 보낸다. 입금 자산 없이 출금 자산에서만 빠진다. */
+    val toOutside: Boolean = false,
+    /** 적을 가계부. 처음에는 보던 가계부고, 제목을 눌러 바꿀 수 있다. 고치는 내역이면 그쪽으로 옮긴다. */
+    val bookId: Long = 0L,
+    /** 화면을 연 가계부. 다른 가계부에 적었으면 저장 뒤 목록을 옮기지 않는다(보던 목록에 없다). */
+    val startBookId: Long = 0L,
+    val books: List<LedgerBook> = emptyList(),
     /** 고치는 내역이 이미 나눈 결제였는지. 한 줄로 되돌려도 묶음을 지우고 다시 저장해야 한다. */
     val editingSplit: Boolean = false,
     /** 반복 주기. null 이면 반복하지 않는다. 새로 넣을 때와 고정 지출을 고칠 때만 고를 수 있다. */
@@ -69,9 +79,10 @@ data class EntryUiState(
     /** 고치는 내역이 고정 지출이 넣은 것이면 그 고정 지출. 이 내역만 바뀐다는 것을 알려준다. */
     val sourceRecurring: SourceRecurring? = null,
     /**
-     * 불러온 고정 지출의 기준일. 날짜나 주기를 새로 고르기 전까지 지킨다.
+     * 정해 둔 기준일. 불러온 고정 지출의 것이거나 "매월 며칠"로 직접 고른 것이다. 주기를 새로 고르기 전까지 지킨다.
      *
      * 31일짜리의 다음 날짜는 11월 30일일 수 있다. 날짜에서 다시 읽으면 손대지 않고 저장만 해도 30일로 바뀐다.
+     * 5일 결제가 주말이라 7일에 나간 달도 있다. 날짜를 7일로 적어도 매달 넣을 날은 5일로 남아야 한다.
      */
     val keptAnchor: LocalDate? = null,
     /**
@@ -140,6 +151,11 @@ data class EntryUiState(
 
     val isEditing: Boolean get() = editingId != null
 
+    /** 가계부를 고를 수 있는지. 고정 지출 자체를 고칠 때는 그 가계부에 둔다. */
+    val canPickBook: Boolean get() = books.size > 1 && !isEditingRecurring
+
+    val bookName: String? get() = books.takeIf { it.size > 1 }?.firstOrNull { it.id == bookId }?.name
+
     val isEditingRecurring: Boolean get() = editingRecurringId != null
 
     /** 저장하면 내역이 아니라 고정 지출이 만들어지거나 바뀐다. */
@@ -181,14 +197,17 @@ data class EntryUiState(
         get() = amount > 0 &&
             selectedAccountId != null &&
             if (isTransfer) {
-                selectedToAccountId != null && selectedToAccountId != selectedAccountId
+                toOutside || (selectedToAccountId != null && selectedToAccountId != selectedAccountId)
             } else {
                 selectedCategoryId != null
             }
 }
 
 class EntryViewModel(
-    private val repository: LedgerRepository,
+    /** 처음에는 보던 가계부 것이다. 다른 가계부를 고르면 그 가계부 것으로 바뀐다. */
+    private var repository: LedgerRepository,
+    private val repositoryFor: (Long) -> LedgerRepository,
+    books: Flow<List<LedgerBook>>,
     private val editingId: Long? = null,
     private val recurringId: Long? = null,
     startRepeating: Boolean = false,
@@ -198,6 +217,8 @@ class EntryViewModel(
         EntryUiState(
             editingId = editingId,
             editingRecurringId = recurringId,
+            bookId = repository.bookId,
+            startBookId = repository.bookId,
             // 고정 지출 화면에서 추가하면 가장 흔한 매월로 시작한다. 고칠 때는 불러온 값으로 바뀐다.
             repeatUnit = if (startRepeating || recurringId != null) RepeatUnit.MONTH else null,
         )
@@ -210,7 +231,17 @@ class EntryViewModel(
         if (editingId != null) loadForEdit(editingId)
         if (recurringId != null) loadRecurring(recurringId)
         observeDiscount()
+        observeAccounts()
         viewModelScope.launch {
+            books.collect { list -> _uiState.update { it.copy(books = list) } }
+        }
+    }
+
+    private var accountJob: kotlinx.coroutines.Job? = null
+
+    private fun observeAccounts() {
+        accountJob?.cancel()
+        accountJob = viewModelScope.launch {
             repository.observeAccounts().collect { accounts ->
                 _uiState.update { state ->
                     state.copy(
@@ -255,6 +286,7 @@ class EntryViewModel(
                     selectedCategoryId = entity.categoryId,
                     selectedAccountId = entity.accountId,
                     selectedToAccountId = entity.toAccountId,
+                    toOutside = entity.type == TransactionType.TRANSFER && entity.toAccountId == null,
                     excludedFromPerformance = entity.excludedFromPerformance,
                 )
             }
@@ -310,6 +342,7 @@ class EntryViewModel(
                     selectedCategoryId = rule.categoryId,
                     selectedAccountId = rule.accountId,
                     selectedToAccountId = rule.toAccountId,
+                    toOutside = rule.type == TransactionType.TRANSFER && rule.toAccountId == null,
                     repeatUnit = rule.repeatUnit,
                     keptAnchor = rule.anchor,
                     excludedFromPerformance = rule.excludedFromPerformance,
@@ -333,6 +366,60 @@ class EntryViewModel(
 
     fun setBusinessDay(on: Boolean) {
         _uiState.update { it.copy(businessDay = on) }
+    }
+
+    /**
+     * 적을 가계부를 바꾼다. 가계부마다 카테고리·자산이 따로라 고른 것을 그 가계부의 같은 이름으로 맞춘다.
+     * 같은 이름이 없으면 비워 두어 다시 고르게 한다. 몰래 만들면 취소해도 그 가계부에 남는다.
+     */
+    fun selectBook(bookId: Long) {
+        val before = _uiState.value
+        if (before.bookId == bookId || !before.canPickBook) return
+        val target = repositoryFor(bookId)
+        viewModelScope.launch {
+            val nodes = if (before.type == TransactionType.TRANSFER) {
+                emptyList()
+            } else {
+                target.observeCategoryTree(before.type).first()
+            }
+            val accounts = target.observeAccounts().first()
+            val categoryByLabel = nodes.flatten().associateBy({ nodes.findSelected(it.id)?.label }, { it.id })
+            val selectable = accounts.toAccountNodes().selectableAccounts()
+            val accountByName = selectable.associateBy({ it.name }, { it.id })
+            fun category(id: Long?): Long? = before.categoryNodes.findSelected(id)?.label?.let(categoryByLabel::get)
+            fun account(id: Long?): Long? =
+                before.accounts.firstOrNull { it.id == id }?.name?.let(accountByName::get)
+
+            repository = target
+            _uiState.update { s ->
+                val toId = account(s.selectedToAccountId)
+                s.copy(
+                    bookId = bookId,
+                    categoryNodes = nodes,
+                    accounts = accounts,
+                    selectedCategoryId = category(s.selectedCategoryId),
+                    // 같은 이름이 없으면 새로 적을 때처럼 첫 자산으로 둔다. 이체면 입금 쪽과 겹치지 않는 것으로.
+                    selectedAccountId = account(s.selectedAccountId)
+                        ?: selectable.firstOrNull { it.id != toId }?.id,
+                    selectedToAccountId = toId,
+                    parts = s.parts.map { it.copy(categoryId = category(it.categoryId), accountId = account(it.accountId)) },
+                    errorMessage = null,
+                )
+            }
+            observeAccounts()
+            observeCategories(_uiState.value.type)
+        }
+    }
+
+    /** 카테고리 고르는 창에서 바로 만든다. 지금 적는 종류(지출/수입)와 가계부에 들어간다. 만든 것의 id 를 넘긴다. */
+    fun addCategory(name: String, colorArgb: Int, parentId: Long?, onResult: (Result<Long>) -> Unit) {
+        viewModelScope.launch {
+            onResult(repository.addCategory(name, _uiState.value.type, colorArgb, parentId))
+        }
+    }
+
+    fun editCategory(id: Long, name: String, colorArgb: Int, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(repository.renameCategory(id, name, colorArgb)) }
     }
 
     private var categoryJob: kotlinx.coroutines.Job? = null
@@ -534,12 +621,33 @@ class EntryViewModel(
     }
 
     fun selectToAccount(id: Long) {
-        _uiState.update { it.copy(selectedToAccountId = id, errorMessage = null) }
+        _uiState.update { it.copy(selectedToAccountId = id, toOutside = false, errorMessage = null) }
+    }
+
+    fun errorShown() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun selectToOutside() {
+        _uiState.update { it.copy(selectedToAccountId = null, toOutside = true, errorMessage = null) }
     }
 
     fun selectDate(date: LocalDate) {
-        // 날짜를 새로 고르면 그 날의 "일"이 매달 넣을 날이 된다.
-        _uiState.update { it.copy(date = date, keptAnchor = null) }
+        // 매월·매년은 정해 둔 날을 지킨다. 이번만 다른 날에 나간 것을 적어도 매달 넣을 날은 그대로다.
+        // 정해 둔 날이 없으면 고른 날이 기준이 된다. 매주는 날짜에서 바로 다음 주를 세므로 늘 날짜를 따른다.
+        _uiState.update {
+            val keep = it.keptAnchor != null && it.repeatUnit != null && it.repeatUnit != RepeatUnit.WEEK
+            it.copy(date = date, keptAnchor = if (keep) it.keptAnchor else null)
+        }
+    }
+
+    /** 매월 [day] 일에 넣는다. 날짜(이번 것)는 그대로 두고 다음부터 이 날에 들어간다. */
+    fun setRepeatDay(day: Int) {
+        _uiState.update {
+            // 기준일은 "일"만 쓴다. 30일까지인 달에서 31일을 고르면 그 날짜가 없어 31일이 있는 달로 잡는다.
+            val anchor = runCatching { it.date.withDayOfMonth(day) }.getOrElse { _ -> LocalDate.of(it.date.year, 1, day) }
+            it.copy(repeatUnit = RepeatUnit.MONTH, keptAnchor = anchor, errorMessage = null)
+        }
     }
 
     fun updateMerchant(merchant: String) {
@@ -715,7 +823,7 @@ class EntryViewModel(
         state.isSplit -> "나눈 줄마다 카테고리와 결제수단을 골라 주세요."
         state.amount <= 0 -> "금액을 입력해 주세요."
         state.selectedAccountId == null -> "자산을 선택해 주세요."
-        state.isTransfer && state.selectedToAccountId == null -> "입금 자산을 선택해 주세요."
+        state.isTransfer && !state.toOutside && state.selectedToAccountId == null -> "입금 자산을 선택해 주세요."
         state.isTransfer && state.selectedToAccountId == state.selectedAccountId ->
             "출금 자산과 입금 자산이 같습니다."
 
@@ -733,8 +841,11 @@ class EntryViewModel(
             startRepeating: Boolean = false,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
+                val container = appContainer()
                 EntryViewModel(
-                    repository = appContainer().ledgerRepository,
+                    repository = container.ledgerRepository,
+                    repositoryFor = container::repositoryFor,
+                    books = container.ledgerBooks.books,
                     editingId = editingId,
                     recurringId = recurringId,
                     startRepeating = startRepeating,

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.hj0128.moneybook.ui.designsystem.theme.moneyCaption
+import com.hj0128.moneybook.ui.designsystem.component.SectionHeader
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -210,17 +213,24 @@ fun AccountManagerScreen(
                     items(duePayments.filter { it.card.id in shownIds }, key = { "due-${it.card.id}" }) { due ->
                         DuePaymentRow(due = due, onPay = { paying = due })
                     }
-                    // 종류별로 묶어 보인다. 체크카드는 연결 계좌 밑에 붙어 한 세트로 보인다.
-                    items(groupAccountsForList(shown), key = { it.account.id }) { item ->
-                        val account = item.account
-                        AccountRow(
-                            account = account,
-                            nested = item.nested,
-                            onOpen = { onOpenAccount(account.id) },
-                            onEdit = { viewModel.startEdit(account) },
-                            onDelete = { viewModel.startDelete(account) },
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    // 종류별로 묶어 내역의 날짜 줄처럼 머리줄을 단다. 체크카드는 연결 계좌 밑에 붙어 한 세트로 보인다.
+                    groupAccountSections(shown).forEach { section ->
+                        item(key = "section-${section.label}") { AccountSectionHeader(section) }
+                        itemsIndexed(section.items, key = { _, it -> it.account.id }) { index, item ->
+                            val account = item.account
+                            AccountRow(
+                                account = account,
+                                nested = item.nested,
+                                sectionLabel = section.label,
+                                onOpen = { onOpenAccount(account.id) },
+                                onEdit = { viewModel.startEdit(account) },
+                                onDelete = { viewModel.startDelete(account) },
+                            )
+                            // 묶음 끝은 다음 머리줄이 나누니 선을 긋지 않는다.
+                            if (index < section.items.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
                     }
                 }
             }
@@ -409,9 +419,22 @@ private data class PayRow(val accountId: Long?, val amountText: String)
  * 줄을 누르면 상세로 간다. 한도·실적은 상세에서 본다. 고치고 지우기는 ⋮ 에 모았다.
  */
 @Composable
+private fun AccountSectionHeader(section: AccountSection) {
+    SectionHeader(title = section.label) {
+        Text(
+            text = section.total.formatWon(),
+            style = MaterialTheme.typography.moneyCaption,
+            color = if (section.total < 0) LocalLedgerColors.current.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun AccountRow(
     account: AccountBalance,
     nested: Boolean,
+    sectionLabel: String,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -444,10 +467,11 @@ private fun AccountRow(
             // 이름이 곧 종류면("현금") 종류는 되풀이하지 않는다.
             // 결제일 있는 신용카드는 언제 결제인지만 붙인다. 금액은 오른쪽에 이미 있어 다시 적지 않는다.
             // 계좌 밑에 붙은 체크카드는 어느 계좌인지 자리로 보이니 종류만 적는다.
+            // 묶음 머리줄과 같은 종류 이름("계좌", "포인트")은 되풀이하지 않는다. 카드 묶음에선 신용/체크를 가르니 남긴다.
             val subtitle = account.type.label.takeIf { nested }
                 ?: account.linkedAccountName?.let { "${account.type.label} · $it" }
                 ?: payDate?.let { "${account.type.label} · ${it.monthValue}/${it.dayOfMonth} 결제" }
-                ?: account.type.label.takeIf { it != account.name }
+                ?: account.type.label.takeIf { it != account.name && it != sectionLabel }
             if (subtitle != null) {
                 Text(
                     text = subtitle,

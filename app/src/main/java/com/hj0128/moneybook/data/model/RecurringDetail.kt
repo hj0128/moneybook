@@ -49,7 +49,8 @@ data class RecurringDetail(
     /** 내역 목록과 같은 규칙. 거래처가 있으면 그것, 없으면 카테고리. */
     val title: String
         get() = when {
-            type == TransactionType.TRANSFER -> "${accountName ?: "?"} → ${toAccountName ?: "?"}"
+            // 입금 자산이 없으면 내 자산이 아닌 곳으로 보낸 것이다. 받는 곳을 적었으면 그 이름을 쓴다.
+            type == TransactionType.TRANSFER -> "${accountName ?: "?"} → ${toAccountName ?: merchant.ifBlank { "외부" }}"
             merchant.isNotBlank() -> merchant
             else -> categoryName ?: "미분류"
         }

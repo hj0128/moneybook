@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hj0128.moneybook.ui.designsystem.theme.Spacing
 import com.hj0128.moneybook.data.model.DaySortOrder
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import java.time.LocalDate
 
 /** 일별 탭: 한 달을 날짜별로 묶어 보여준다. */
 @Composable
@@ -42,6 +45,7 @@ fun DailyTab(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.dailyState.collectAsStateWithLifecycle()
+    val savedDate by viewModel.savedDate.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
         SummaryCard(summary = state.summary)
@@ -61,6 +65,8 @@ fun DailyTab(
                 onToggleSort = viewModel::toggleDaySortOrder,
                 onRequestDelete = onRequestDelete,
                 onOpenTransaction = onOpenTransaction,
+                savedDate = savedDate,
+                onSavedShown = viewModel::consumeSaved,
             )
         }
     }
@@ -73,7 +79,18 @@ private fun FilteredList(
     onToggleSort: () -> Unit,
     onRequestDelete: (Long) -> Unit,
     onOpenTransaction: (Long) -> Unit,
+    savedDate: LocalDate?,
+    onSavedShown: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    // 방금 저장한 줄로 옮긴다. 그 달 목록이 새로 들어온 뒤에 옮겨야 자리가 맞는다.
+    LaunchedEffect(savedDate, state.groups) {
+        val date = savedDate ?: return@LaunchedEffect
+        val index = state.newestIndexOf(date) ?: return@LaunchedEffect
+        listState.scrollToItem(index)
+        onSavedShown()
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -100,7 +117,7 @@ private fun FilteredList(
                 onAction = { onSelectFilter(DailyFilter.ALL) },
             )
         } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = Spacing.xl)) {
+            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = Spacing.xl)) {
                 state.groups.forEach { group ->
                     item(key = "header-${group.date}") {
                         DayHeader(group)
@@ -183,4 +200,20 @@ private fun SortToggle(
             )
         }
     }
+}
+
+/**
+ * [date] 에 가장 나중에 쓴 줄이 목록에서 몇 번째인지. 날마다 머리글 한 줄과 내역 줄들이 차례로 놓인다.
+ * 하루 안은 쓴 순서라 최신순이면 머리글 바로 아래, 오래된순이면 그날 맨 끝이다.
+ * 최신순일 때는 머리글을 가리킨다. 머리글이 맨 위에 걸리고 방금 쓴 줄이 바로 아래 보인다.
+ */
+private fun DailyUiState.newestIndexOf(date: LocalDate): Int? {
+    var index = 0
+    for (group in groups) {
+        if (group.date == date) {
+            return if (sortOrder == DaySortOrder.NEWEST_FIRST) index else index + group.items.size
+        }
+        index += 1 + group.items.size
+    }
+    return null
 }
